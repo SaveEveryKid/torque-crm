@@ -114,13 +114,13 @@
       ZIP: "35634",
       LISTED_KEY: "torqueEbayListed"
     },
-    // ALL THAT GOES ON THE PHOTOS (0.16.0): Byron's badge (store logo +
-    // "Byron Green 256-762-0959") and the payment, both see-through so the
-    // unit stays the star. The badge is bottom-left; if the photo already has
-    // the store's logo there, it moves to the free bottom-right. No Call Byron,
-    // no added store logo.
+    // ALL THAT GOES ON THE PHOTOS (0.16.0), every time: the store's own logo
+    // comes OFF the dealer photos and Byron's badge (store logo + "Byron Green
+    // 256-762-0959") goes ON where it was (bottom-right when there was none),
+    // plus the payment top-left. Both see-through so the unit stays the star.
+    // No Call Byron, no added store logo.
     WATERMARKS: [
-      { file: "watermarks/byron-badge.png", width: 0.3, corner: "bottom-left", opacity: 0.6 }
+      { file: "watermarks/byron-badge.png", width: 0.3, corner: "bottom-right", opacity: 0.6, replacesLogo: true }
     ],
     // "EST. MONTHLY PAYMENTS OF / $520* / *WITH APPROVED CREDIT": drawn by
     // Torque CRM for each listing (the amount you type), top-left.
@@ -129,8 +129,10 @@
     // A small grey copy of the store's logo, used to find which corner it's in.
     STORE_LOGO_TEMPLATE: "lib/store-logo.png",
     // The full-colour Shoals Outdoor Sports logo. No longer added to photos
-    // (the badge carries it); kept for the corner finder's sizes.
+    // (the badge carries it).
     STORE_LOGO: { file: "watermarks/store-logo.png", width: 0.21, portraitWidth: 0.3, margin: 0.03 },
     ADD_STORE_LOGO: false,
+    // The store's logo is found on each dealer photo and taken off (Byron's badge replaces it).
+    ERASE_STORE_LOGO: true,
   };
 })();

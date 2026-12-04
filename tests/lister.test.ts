@@ -48,8 +48,10 @@ describe('Torque Marketplace Lister (extension)', () => {
     expect(B.constants.DESCRIPTION).not.toContain('For Sale By Dealer');
   });
 
-  it("just the payment and Byron's see-through badge (no Call Byron, no added store logo)", () => {
-    expect(B.constants.WATERMARKS.map((m) => [m.file, m.corner])).toEqual([['watermarks/byron-badge.png', 'bottom-left']]);
+  it("just the payment and Byron's see-through badge (no Call Byron, no added store logo; the store's logo comes off)", () => {
+    expect(B.constants.WATERMARKS.map((m) => [m.file, m.corner])).toEqual([['watermarks/byron-badge.png', 'bottom-right']]);
+    expect((B.constants.WATERMARKS[0] as unknown as { replacesLogo: boolean }).replacesLogo).toBe(true);
+    expect((B.constants as unknown as { ERASE_STORE_LOGO: boolean }).ERASE_STORE_LOGO).toBe(true);
     expect(B.constants.WATERMARKS[0].opacity).toBeLessThanOrEqual(0.65);
     expect(B.constants.PAYMENT_MARK.corner).toBe('top-left');
     expect((B.constants as unknown as { ADD_STORE_LOGO: boolean }).ADD_STORE_LOGO).toBe(false);
@@ -78,11 +80,14 @@ describe('Torque Marketplace Lister (extension)', () => {
   });
 
   it('when the store logo is in another corner, that watermark moves to the free one', () => {
-    // The badge: bottom-left, or bottom-right when the store logo is already bottom-left.
-    const only = (logo: string | null) => B.watermark.arrange(B.constants.WATERMARKS, logo, 'bottom-right').map((s) => s.corner);
-    expect(only(null)).toEqual(['bottom-left']);
-    expect(only('bottom-right')).toEqual(['bottom-left']);
-    expect(only('bottom-left')).toEqual(['bottom-right']);
+    // Taking the store logo off: the badge goes where the logo was (bottom-right when there was none);
+    // the payment keeps top-left unless the logo was there, then it takes top-right.
+    const replace = (B.watermark as unknown as { replaceArrange: (s: unknown[], l: string | null, u: string) => { corner: string }[] }).replaceArrange;
+    const both = (logo: string | null) => replace([...B.constants.WATERMARKS, B.constants.PAYMENT_MARK], logo, 'bottom-right').map((s) => s.corner);
+    expect(both(null)).toEqual(['bottom-right', 'top-left']);
+    expect(both('bottom-right')).toEqual(['bottom-right', 'top-left']);
+    expect(both('bottom-left')).toEqual(['bottom-left', 'top-left']);
+    expect(both('top-left')).toEqual(['top-left', 'top-right']);
     const W = [{ width: 0.44, corner: 'top-left', opacity: 0.8 }, { width: 0.36, corner: 'bottom-left', opacity: 0.85 }];
     const corners = (logo: string | null) => B.watermark.arrange(W, logo, 'bottom-right').map((s) => s.corner);
     expect(corners(null)).toEqual(['top-left', 'bottom-left']);
@@ -107,6 +112,17 @@ describe('Torque Marketplace Lister (extension)', () => {
     };
     for (const c of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) expect(photo(c)).toBe(c);
     expect(photo(null)).toBeNull();
+  });
+
+  it("finds exactly where the store logo is, so it can be taken off", () => {
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * 255;
+    const logo = { w: 30, h: 22, data: Float32Array.from({ length: 30 * 22 }, (_, i) => ((i % 30) * 7 + Math.floor(i / 30) * 13) % 255) };
+    const Wd = 240, Hd = 180, g = Float32Array.from({ length: Wd * Hd }, rnd);
+    const x0 = Wd - 40, y0 = Hd - 30;
+    for (let y = 0; y < logo.h; y++) for (let x = 0; x < logo.w; x++) g[(y0 + y) * Wd + x0 + x] = logo.data[y * logo.w + x];
+    const box = (B.watermark as unknown as { logoBox: (g: Float32Array, W: number, H: number, t: unknown[]) => unknown }).logoBox(g, Wd, Hd, [logo]);
+    expect(box).toEqual({ corner: 'bottom-right', x: x0, y: y0, w: 30, h: 22 });
   });
 
   it("photos with the store's branded frame are recognised (and left out), plain photos are not", () => {
