@@ -53,7 +53,6 @@ function loadLogo() {
     return {
       templates: Byron.watermark.logoTemplates(await createImageBitmap(await res.blob())),
       usualCorner: C.STORE_LOGO_CORNER,
-      erase: !!C.ERASE_STORE_LOGO,
       bitmap: full && full.ok ? await createImageBitmap(await full.blob()) : null,
       spec: C.STORE_LOGO
     };

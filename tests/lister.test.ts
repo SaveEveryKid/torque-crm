@@ -48,10 +48,8 @@ describe('Torque Marketplace Lister (extension)', () => {
     expect(B.constants.DESCRIPTION).not.toContain('For Sale By Dealer');
   });
 
-  it("just the payment and Byron's see-through badge (no Call Byron, no added store logo; the store's logo comes off)", () => {
+  it("just the payment and Byron's see-through badge (no Call Byron, no added store logo)", () => {
     expect(B.constants.WATERMARKS.map((m) => [m.file, m.corner])).toEqual([['watermarks/byron-badge.png', 'bottom-right']]);
-    expect((B.constants.WATERMARKS[0] as unknown as { replacesLogo: boolean }).replacesLogo).toBe(true);
-    expect((B.constants as unknown as { ERASE_STORE_LOGO: boolean }).ERASE_STORE_LOGO).toBe(true);
     expect(B.constants.WATERMARKS[0].opacity).toBeLessThanOrEqual(0.65);
     expect(B.constants.PAYMENT_MARK.corner).toBe('top-left');
     expect((B.constants as unknown as { ADD_STORE_LOGO: boolean }).ADD_STORE_LOGO).toBe(false);
@@ -80,14 +78,13 @@ describe('Torque Marketplace Lister (extension)', () => {
   });
 
   it('when the store logo is in another corner, that watermark moves to the free one', () => {
-    // Taking the store logo off: the badge goes where the logo was (bottom-right when there was none);
-    // the payment keeps top-left unless the logo was there, then it takes top-right.
-    const replace = (B.watermark as unknown as { replaceArrange: (s: unknown[], l: string | null, u: string) => { corner: string }[] }).replaceArrange;
-    const both = (logo: string | null) => replace([...B.constants.WATERMARKS, B.constants.PAYMENT_MARK], logo, 'bottom-right').map((s) => s.corner);
+    // Byron's own photos (no logo): badge bottom-right, payment top-left. On a dealer photo,
+    // a mark that would sit on the store's logo takes the other corner on that side.
+    const clear = (B.watermark as unknown as { keepClear: (s: unknown[], l: string | null) => { corner: string }[] }).keepClear;
+    const both = (logo: string | null) => clear([...B.constants.WATERMARKS, B.constants.PAYMENT_MARK], logo).map((s) => s.corner);
     expect(both(null)).toEqual(['bottom-right', 'top-left']);
-    expect(both('bottom-right')).toEqual(['bottom-right', 'top-left']);
-    expect(both('bottom-left')).toEqual(['bottom-left', 'top-left']);
-    expect(both('top-left')).toEqual(['top-left', 'top-right']);
+    expect(both('bottom-right')).toEqual(['bottom-left', 'top-left']);
+    expect(both('top-left')).toEqual(['bottom-right', 'top-right']);
     const W = [{ width: 0.44, corner: 'top-left', opacity: 0.8 }, { width: 0.36, corner: 'bottom-left', opacity: 0.85 }];
     const corners = (logo: string | null) => B.watermark.arrange(W, logo, 'bottom-right').map((s) => s.corner);
     expect(corners(null)).toEqual(['top-left', 'bottom-left']);

@@ -58,6 +58,8 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
     const list = [...(files ?? [])].filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/i.test(f.name));
     if (!list.length) return;
     setError(null);
+    // Your own clean photos replace the dealer's (they carry the store's logo): those are left out; click one to put it back.
+    setOff((o) => new Set([...o, ...u.photos]));
     setAdding(list.length);
     for (const f of list) {
       try {
@@ -184,7 +186,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
         </div>
         {lister && lister.watermarks.length > 0 && chosen[0] && <Preview photo={chosen[0]} lister={lister} paymentMark={markUrl} />}
         {!u.photos.length && !own.length && (
-          <p className="notice small">No photos on this unit yet (it isn’t on the website). Click Add your own photos above: the store logo goes on them, then your watermarks.</p>
+          <p className="notice small">No photos on this unit yet (it isn’t on the website). Click Add your own photos above: your badge and the payment go on them.</p>
         )}
         <div className="mp-photos">
           {photos.map((p, i) => {
@@ -210,7 +212,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
         </div>
         <p className="muted small">
           All that goes on the photos: “Est. monthly payments of” top-left and your see-through badge (store logo, Byron Green,
-          256-762-0959) bottom-left, or bottom-right if the store logo is already there. Click a photo to leave it out.
+          256-762-0959) bottom-right. Add your own photos and the dealer’s (which have the store’s logo) are left out. Click a photo to leave it out or put it back.
         </p>
 
         <h3>Description</h3>
