@@ -96,32 +96,81 @@ export function useLister(): ListerInfo | false | null {
   return info;
 }
 
+/** The With Approved Credit disclosure, under any listing that shows a payment. */
+export const WAC_DISCLOSURE = '*With approved credit. Estimated payment; actual rate, term, down payment and payment depend on credit approval.';
+
+/** "Key:value,Key:value" from the dealer website (values may hold HTML and commas) → a map of plain values. */
+function websiteSpecs(raw: unknown): Map<string, string> {
+  const text = String(raw ?? '')
+    .replace(/<\/p>\s*<p>/g, '; ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&');
+  const m = new Map<string, string>();
+  for (const part of text.split(/,(?=[A-Z][A-Za-z0-9 /&().-]{1,40}:)/)) {
+    const i = part.indexOf(':');
+    if (i > 0) m.set(part.slice(0, i).trim(), part.slice(i + 1).trim());
+  }
+  return m;
+}
+
+/** A spec value, short: no metric twin "(36 cm)", no "Overall - " / "Type - ", first part only. */
+const tidy = (v: string | undefined, cut = /[;]/) =>
+  (v ?? '')
+    .split(cut)[0]
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/^(overall|type|estimated dry)\s*-\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+
+/**
+ * THE SPECS LIST: the handful of numbers buyers ask about, straight from the
+ * dealer website's spec sheet for the unit (nothing written or guessed).
+ * Empty when the website has no specs for it.
+ */
+export function specList(u: Pick<Unit, 'raw' | 'usage' | 'condition'>): string {
+  const s = websiteSpecs((u.raw as Record<string, unknown> | undefined)?.Specs);
+  const lines: string[] = [];
+  const add = (label: string, v: string) => v && lines.push(`• ${label}: ${v}`);
+  add('Engine', [tidy(s.get('Displacement')), tidy(s.get('Horsepower'))].filter(Boolean).join(', '));
+  const seats = /(\d+)\s*(?:-\s*)?person/i.exec(s.get('Seating') ?? '')?.[1];
+  add('Seats', seats ?? '');
+  add('Drive', tidy(s.get('Drive System'), /[;,]/) || tidy(s.get('Drive'), /[;,]/));
+  if (/\bEPS\b|power steering/i.test(s.get('Steering') ?? '')) lines.push('• Power steering (EPS)');
+  add('Towing', tidy(s.get('Towing Capacity')));
+  add('Cargo box', tidy(s.get('Cargo Box Capacity')));
+  add('Ground clearance', tidy(s.get('Ground Clearance')));
+  add('Width', tidy(s.get('Width')));
+  add('Fuel', tidy(s.get('Fuel Capacity')));
+  if (u.usage && !/new/i.test(u.condition ?? '')) add('Usage', u.usage);
+  return lines.length ? ['Specs:', ...lines].join('\n') : '';
+}
+
 /**
  * The Marketplace description. Less is more: buyers only see the first two
- * lines before "See more", so those carry the hook and the details go underneath.
+ * lines before "See more", so those carry the hook; then just the facts.
  *
  *   NO DEALER FEES · Est. monthly payments of $119* · In stock in Florence   ← the hook
  *   Message me for out-the-door price.
  *
- *   A youth side-by-side built for family off-road adventures! …   ← short blurb
+ *   Equipped with: • …  💰 Base unit  💰 Accessories  Total equipped price   ← accessories
  *
- *   Equipped with: • …  💰 Base unit  💰 Accessories  Total equipped price
+ *   Specs: • Engine: 999 cc, 82 hp  • Seats: 6 …                             ← from the website
  *
  *   Byron Green · Shoals Outdoor Sports
  *
  *   *With approved credit. Estimated payment; …   ← the WAC disclosure (only with a payment)
  *
- * Parts with nothing to say are left out (no payment: no payment in the hook and no disclosure).
+ * No blurb. Parts with nothing to say are left out (no payment: no payment in
+ * the hook and no disclosure).
  */
-/** The With Approved Credit disclosure, under any listing that shows a payment. */
-export const WAC_DISCLOSURE = '*With approved credit. Estimated payment; actual rate, term, down payment and payment depend on credit approval.';
-
-export function listingDescription(payment: number | null, accessories: string, name = 'Byron Green', blurb = '', store: string | null = null): string {
+export function listingDescription(payment: number | null, accessories: string, name = 'Byron Green', specs = '', store: string | null = null): string {
   const town = /tuscumbia/i.test(store ?? '') ? 'Tuscumbia' : 'Florence';
   const hook = ['NO DEALER FEES', ...(payment && payment > 0 ? [`Est. monthly payments of ${paymentText(payment)}*`] : []), `In stock in ${town}`].join(' · ');
   const parts: string[] = [`${hook}\nMessage me for out-the-door price.`];
-  if (blurb.trim()) parts.push(blurb.trim());
   if (accessories.trim()) parts.push(accessories.trim());
+  if (specs.trim()) parts.push(specs.trim());
   parts.push(`${name.trim() || 'Byron Green'} · Shoals Outdoor Sports`);
   if (payment && payment > 0) parts.push(WAC_DISCLOSURE);
   return parts.join('\n\n');
