@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { money, type Unit } from '../crm/inventory';
 import { listingDescription, specList, listOnEbay, milesOf, listOnMarketplace, listOnOfferUp, MIN_EXTENSION, MIN_EXTENSION_EBAY, MIN_EXTENSION_OFFERUP, olderThan, rememberPayment, toListing, useLister, useListed, usePayments, type ListerInfo } from '../crm/lister';
 import { accessoryBlock, useUnitAccessories } from '../crm/accessories';
 import { prepareOwnPhoto } from '../crm/ownPhotos';
+import { paymentMark } from '../crm/paymentMark';
 import { useSettings } from '../crm/store';
 import { Icon, Modal, when } from './kit';
 
@@ -30,8 +31,22 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
   const text = typed ?? (saved ? String(saved) : '');
   const amount = Number(text.replace(/[$,\s]/g, ''));
   const payment = text.trim() && amount > 0 && amount < 100000 ? Math.round(amount * 100) / 100 : null;
-  // No payment stamp on the photos any more: Byron's badge is the only branding.
-  const markUrl: string | null = null;
+  // The payment watermark for this amount (drawn here, shown in the preview, sent with the listing).
+  const [mark, setMark] = useState<{ for: number; url: string } | null>(null);
+  useEffect(() => {
+    if (!payment) return;
+    let live = true;
+    const t = setTimeout(() => {
+      paymentMark(payment)
+        .then((url) => live && setMark({ for: payment, url }))
+        .catch((e: Error) => live && setError(`Couldn't draw the payment watermark: ${e.message}`));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [payment]);
+  const markUrl = payment && mark && mark.for === payment ? mark.url : null;
   // Your own photos (resized for Facebook), after the dealer's. They always
   // make the cut: when there are more than Facebook takes, dealer photos give way.
   const [own, setOwn] = useState<string[]>([]);
@@ -66,7 +81,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
     setBusy(true);
     setError(null);
     try {
-      if (!payment) throw new Error('Type the monthly payment from your grid first.');
+      if (!payment || !markUrl) throw new Error('Type the monthly payment from your grid first.');
       await rememberPayment(u.id, payment);
       await (offerup ? listOnOfferUp : ebay ? listOnEbay : listOnMarketplace)(toListing(u, chosen, payment, markUrl, accessories, description));
       setSent(true);
@@ -88,7 +103,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
             {sent ? 'Close' : 'Cancel'}
           </button>
           {lister && !sent && (
-            <button className="btn primary" disabled={busy || !chosen.length || lister.missingWatermarks || !payment || outdated} onClick={() => void go()}>
+            <button className="btn primary" disabled={busy || !chosen.length || lister.missingWatermarks || !markUrl || outdated} onClick={() => void go()}>
               <Icon name="external" size={16} /> {busy ? `Opening ${where}…` : `List on ${where} (${chosen.length} photo${chosen.length === 1 ? '' : 's'})`}
             </button>
           )}
@@ -143,7 +158,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
             />
             <span className="muted">per month (WAC)</span>
           </span>
-          {!payment && <span className="muted small">Type it to list: it goes in the first line of the description.</span>}
+          {!payment && <span className="muted small">Type it to list: it goes on the photos and in the first line of the description.</span>}
         </label>
 
         <div className="row between">
@@ -194,8 +209,8 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
           })}
         </div>
         <p className="muted small">
-          The only change to the photos: your see-through badge (store logo, Byron Green, 256-762-0959) bottom-left, or bottom-right if the
-          store logo is already there. Click a photo to leave it out.
+          All that goes on the photos: “Est. monthly payments of” top-left and your see-through badge (store logo, Byron Green,
+          256-762-0959) bottom-left, or bottom-right if the store logo is already there. Click a photo to leave it out.
         </p>
 
         <h3>Description</h3>

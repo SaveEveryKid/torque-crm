@@ -114,15 +114,17 @@
       ZIP: "35634",
       LISTED_KEY: "torqueEbayListed"
     },
-    // THE ONLY BRANDING on the photos (0.16.0): Byron's badge (store logo +
-    // "Byron Green 256-762-0959"), see-through so the unit stays the star.
-    // Bottom-left; if the photo already has the store's logo there, it moves
-    // to the free bottom-right. No payment stamp, no Call Byron, no added logo.
+    // ALL THAT GOES ON THE PHOTOS (0.16.0): Byron's badge (store logo +
+    // "Byron Green 256-762-0959") and the payment, both see-through so the
+    // unit stays the star. The badge is bottom-left; if the photo already has
+    // the store's logo there, it moves to the free bottom-right. No Call Byron,
+    // no added store logo.
     WATERMARKS: [
       { file: "watermarks/byron-badge.png", width: 0.3, corner: "bottom-left", opacity: 0.6 }
     ],
-    // The payment stamp is retired (the payment is in the description instead).
-    PAYMENT_MARK: null,
+    // "EST. MONTHLY PAYMENTS OF / $520* / *WITH APPROVED CREDIT": drawn by
+    // Torque CRM for each listing (the amount you type), top-left.
+    PAYMENT_MARK: { width: 0.3, corner: "top-left", opacity: 0.8 },
     STORE_LOGO_CORNER: "bottom-right",
     // A small grey copy of the store's logo, used to find which corner it's in.
     STORE_LOGO_TEMPLATE: "lib/store-logo.png",

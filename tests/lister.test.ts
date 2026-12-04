@@ -48,10 +48,10 @@ describe('Torque Marketplace Lister (extension)', () => {
     expect(B.constants.DESCRIPTION).not.toContain('For Sale By Dealer');
   });
 
-  it("Byron's see-through badge is the only branding (no Call Byron, no payment stamp, no added store logo)", () => {
+  it("just the payment and Byron's see-through badge (no Call Byron, no added store logo)", () => {
     expect(B.constants.WATERMARKS.map((m) => [m.file, m.corner])).toEqual([['watermarks/byron-badge.png', 'bottom-left']]);
     expect(B.constants.WATERMARKS[0].opacity).toBeLessThanOrEqual(0.65);
-    expect(B.constants.PAYMENT_MARK).toBeNull();
+    expect(B.constants.PAYMENT_MARK.corner).toBe('top-left');
     expect((B.constants as unknown as { ADD_STORE_LOGO: boolean }).ADD_STORE_LOGO).toBe(false);
     expect(JSON.stringify(B.constants)).not.toMatch(/call-byron/i);
     // The placement math, with a top-left mark and a bottom-left one.
@@ -182,5 +182,13 @@ describe('OfferUp is remembered separately from Facebook', () => {
     const { toListing } = await import('../src/crm/lister');
     const u = { id: 'u1', title: '2026 Polaris Ranger', year: '2026', make: 'Polaris', model: 'Ranger', price: 21999, condition: 'New', stock: 'R1' } as never;
     expect(toListing(u, ['https://cdpcdn.dx1app.com/a.jpg'], 299, null)).toMatchObject({ condition: 'New', stock: 'R1', photos: ['https://cdpcdn.dx1app.com/a.jpg'] });
+  });
+});
+
+describe('the payment watermark wording', async () => {
+  const { paymentLines } = await import('../src/crm/paymentMark');
+  it('says est. monthly payments with the WAC disclosure', () => {
+    expect(paymentLines(520)).toEqual(['EST. MONTHLY PAYMENTS OF', '$520*', '*WITH APPROVED CREDIT']);
+    expect(paymentLines(99.5)[1]).toBe('$99.50*');
   });
 });
