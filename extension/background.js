@@ -48,7 +48,8 @@ function loadLogo() {
   logoPromise = logoPromise || (async function () {
     var res = await fetch(chrome.runtime.getURL(C.STORE_LOGO_TEMPLATE));
     if (!res.ok) return null;
-    var full = await fetch(chrome.runtime.getURL(C.STORE_LOGO.file)).catch(function () { return null; });
+    // The store logo is only drawn when ADD_STORE_LOGO is on (it's off: the badge carries it).
+    var full = C.ADD_STORE_LOGO ? await fetch(chrome.runtime.getURL(C.STORE_LOGO.file)).catch(function () { return null; }) : null;
     return {
       templates: Byron.watermark.logoTemplates(await createImageBitmap(await res.blob())),
       usualCorner: C.STORE_LOGO_CORNER,
@@ -112,7 +113,7 @@ var paymentBitmap = { key: null, promise: null };
 /** The fixed watermarks plus this listing's payment watermark. */
 async function marksFor(state) {
   var fixed = await loadMarks();
-  if (!state.unit.paymentMark) return fixed;
+  if (!state.unit.paymentMark || !C.PAYMENT_MARK) return fixed;
   if (paymentBitmap.key !== state.runId) {
     paymentBitmap = { key: state.runId, promise: fetch(state.unit.paymentMark).then(function (r) { return r.blob(); }).then(createImageBitmap) };
   }
@@ -259,7 +260,7 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
           vehicleType: C.VEHICLE_TYPE,
           maxPhotos: C.MAX_PHOTOS,
           watermarks: marks.filter(Boolean),
-          paymentSpec: Byron.watermark.cornerSpec(C.PAYMENT_MARK, C.PAYMENT_MARK.corner),
+          paymentSpec: C.PAYMENT_MARK ? Byron.watermark.cornerSpec(C.PAYMENT_MARK, C.PAYMENT_MARK.corner) : null,
           listed: await getListed(),
           offerup: { maxPhotos: C.OFFERUP.MAX_PHOTOS, listed: await getOfferUpListed() },
           ebay: { maxPhotos: C.EBAY.MAX_PHOTOS, listed: await getEbayListed() },

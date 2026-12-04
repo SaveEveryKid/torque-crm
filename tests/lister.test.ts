@@ -35,12 +35,12 @@ describe('Torque Marketplace Lister (extension)', () => {
     expect(B.constants.MAX_PHOTOS).toBe(20);
     // Less is more: the hook first (the payment you typed, exactly), details underneath.
     expect(B.constants.describe(100)).toBe(
-      'NO DEALER FEES · ~$100/mo WAC · In stock in Florence\nMessage me for out-the-door price.\n\nByron Green · Shoals Outdoor Sports',
+      'NO DEALER FEES · Est. monthly payments of $100* · In stock in Florence\nMessage me for out-the-door price.\n\nByron Green · Shoals Outdoor Sports\n\n*With approved credit. Estimated payment; actual rate, term, down payment and payment depend on credit approval.',
     );
-    expect(B.constants.describe(1234.5)).toContain('~$1,234.50/mo WAC');
-    expect(B.constants.describe(99.99)).toContain('~$99.99/mo WAC');
-    // No payment: it's left out of the hook.
-    expect(B.constants.describe(null).startsWith('NO DEALER FEES · In stock in Florence\n')).toBe(true);
+    expect(B.constants.describe(1234.5)).toContain('Est. monthly payments of $1,234.50*');
+    expect(B.constants.describe(99.99)).toContain('Est. monthly payments of $99.99*');
+    // No payment: none in the hook and no disclosure.
+    expect(B.constants.describe(null)).toBe('NO DEALER FEES · In stock in Florence\nMessage me for out-the-door price.\n\nByron Green · Shoals Outdoor Sports');
     expect(B.constants.describe(0)).not.toContain('{payment}');
     expect(B.constants.DESCRIPTION).not.toContain('Proudly serving');
     // Facebook flags links as spam: the website is spelled out.
@@ -48,12 +48,14 @@ describe('Torque Marketplace Lister (extension)', () => {
     expect(B.constants.DESCRIPTION).not.toContain('For Sale By Dealer');
   });
 
-  it('just the payment bottom-left and the store logo bottom-right (no Call Byron graphic, no generic slogans)', () => {
-    expect(B.constants.WATERMARKS).toEqual([]);
+  it("Byron's see-through badge is the only branding (no Call Byron, no payment stamp, no added store logo)", () => {
+    expect(B.constants.WATERMARKS.map((m) => [m.file, m.corner])).toEqual([['watermarks/byron-badge.png', 'bottom-left']]);
+    expect(B.constants.WATERMARKS[0].opacity).toBeLessThanOrEqual(0.65);
+    expect(B.constants.PAYMENT_MARK).toBeNull();
+    expect((B.constants as unknown as { ADD_STORE_LOGO: boolean }).ADD_STORE_LOGO).toBe(false);
     expect(JSON.stringify(B.constants)).not.toMatch(/call-byron/i);
-    // The placement math, with a top-left mark like the old Call Byron one.
-    const W = [{ width: 0.44, corner: 'top-left', opacity: 0.8 }, B.constants.PAYMENT_MARK];
-    expect(B.constants.PAYMENT_MARK.corner).toBe('bottom-left');
+    // The placement math, with a top-left mark and a bottom-left one.
+    const W = [{ width: 0.44, corner: 'top-left', opacity: 0.8 }, { width: 0.36, corner: 'bottom-left', opacity: 0.85 }];
     expect(JSON.stringify(B.constants)).not.toMatch(/no-dealer-fees|easy-buying/i);
     expect(B.constants.STORE_LOGO_CORNER).toBe('bottom-right');
     for (const m of W) expect(m.opacity).toBeGreaterThan(0.7), expect(m.opacity).toBeLessThan(1);
@@ -76,10 +78,12 @@ describe('Torque Marketplace Lister (extension)', () => {
   });
 
   it('when the store logo is in another corner, that watermark moves to the free one', () => {
-    const only = (logo: string | null) => B.watermark.arrange([...B.constants.WATERMARKS, B.constants.PAYMENT_MARK], logo, 'bottom-right').map((s) => s.corner);
+    // The badge: bottom-left, or bottom-right when the store logo is already bottom-left.
+    const only = (logo: string | null) => B.watermark.arrange(B.constants.WATERMARKS, logo, 'bottom-right').map((s) => s.corner);
     expect(only(null)).toEqual(['bottom-left']);
+    expect(only('bottom-right')).toEqual(['bottom-left']);
     expect(only('bottom-left')).toEqual(['bottom-right']);
-    const W = [{ width: 0.44, corner: 'top-left', opacity: 0.8 }, B.constants.PAYMENT_MARK];
+    const W = [{ width: 0.44, corner: 'top-left', opacity: 0.8 }, { width: 0.36, corner: 'bottom-left', opacity: 0.85 }];
     const corners = (logo: string | null) => B.watermark.arrange(W, logo, 'bottom-right').map((s) => s.corner);
     expect(corners(null)).toEqual(['top-left', 'bottom-left']);
     expect(corners('bottom-right')).toEqual(['top-left', 'bottom-left']);

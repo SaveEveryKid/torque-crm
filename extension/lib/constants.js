@@ -12,23 +12,30 @@
   // "See more"), the details underneath. Torque CRM normally sends its own
   // description (same layout); this is the fallback.
   var description = [
-    "NO DEALER FEES · ~{payment} WAC · In stock in Florence",
+    "NO DEALER FEES · Est. monthly payments of {payment}* · In stock in Florence",
     "Message me for out-the-door price.",
     "",
     "{accessories}",
     "",
-    "Byron Green · Shoals Outdoor Sports"
+    "Byron Green · Shoals Outdoor Sports",
+    "",
+    "*With approved credit. Estimated payment; actual rate, term, down payment and payment depend on credit approval."
   ].join("\n");
 
   /** The description for one unit: its monthly payment and accessories filled in. */
   function describe(payment, accessories) {
     var p = Number(payment);
     var lines = description.split("\n");
-    if (!(p > 0)) lines = lines.map(function (l) { return l.replace(" · ~{payment} WAC", ""); });
+    if (!(p > 0)) {
+      // No payment: none in the hook, and no disclosure for it.
+      lines = lines.map(function (l) { return l.replace(" · Est. monthly payments of {payment}*", ""); });
+      var d = lines.findIndex(function (l) { return l.indexOf("*With approved credit") === 0; });
+      if (d > 0) lines.splice(d - 1, 2);
+    }
     var block = String(accessories || "").trim();
     var at = lines.indexOf("{accessories}");
     if (!block) lines.splice(at, lines[at + 1] === "" ? 2 : 1);
-    return lines.join("\n").replace("{payment}", p > 0 ? money(p) + "/mo" : "").replace("{accessories}", function () { return block; });
+    return lines.join("\n").replace("{payment}", p > 0 ? money(p) : "").replace("{accessories}", function () { return block; });
   }
 
   /** $100, $99.50, $1,250: the payment exactly as typed. */
@@ -88,7 +95,7 @@
     LISTING_STATE_KEY: "torqueMarketplaceListing",
     // Every unit sent to Facebook (id → when, title), so Torque CRM can mark it Listed.
     LISTED_KEY: "torqueListedUnits",
-    VERSION: "0.15.0",
+    VERSION: "0.16.0",
     // OfferUp: the same unit, photos and description on offerup.com's own posting page.
     OFFERUP: {
       // The posting form opens over OfferUp's home page (Post → Sell an item); offerup.com/post only says "update your app".
@@ -107,19 +114,21 @@
       ZIP: "35634",
       LISTED_KEY: "torqueEbayListed"
     },
-    // The watermarks on every photo: a little see-through, nothing else changed.
-    // Just the payment bottom-left and the store's logo bottom-right (the
-    // "CALL BYRON" graphic was dropped in 0.15.0: less is more). If a photo has
-    // the store's logo in another corner, the payment moves to a free one.
-    WATERMARKS: [],
-    // "$100 PER MONTH (WAC) / INBOX BYRON GREEN FOR DETAILS": drawn by Torque CRM
-    // for each listing (the amount you type), bottom-left.
-    PAYMENT_MARK: { width: 0.36, corner: "bottom-left", opacity: 0.85 },
+    // THE ONLY BRANDING on the photos (0.16.0): Byron's badge (store logo +
+    // "Byron Green 256-762-0959"), see-through so the unit stays the star.
+    // Bottom-left; if the photo already has the store's logo there, it moves
+    // to the free bottom-right. No payment stamp, no Call Byron, no added logo.
+    WATERMARKS: [
+      { file: "watermarks/byron-badge.png", width: 0.3, corner: "bottom-left", opacity: 0.6 }
+    ],
+    // The payment stamp is retired (the payment is in the description instead).
+    PAYMENT_MARK: null,
     STORE_LOGO_CORNER: "bottom-right",
     // A small grey copy of the store's logo, used to find which corner it's in.
     STORE_LOGO_TEMPLATE: "lib/store-logo.png",
-    // The full-colour Shoals Outdoor Sports logo, added (bottom-right) to any
-    // photo that doesn't already have it in a corner.
+    // The full-colour Shoals Outdoor Sports logo. No longer added to photos
+    // (the badge carries it); kept for the corner finder's sizes.
     STORE_LOGO: { file: "watermarks/store-logo.png", width: 0.21, portraitWidth: 0.3, margin: 0.03 },
+    ADD_STORE_LOGO: false,
   };
 })();

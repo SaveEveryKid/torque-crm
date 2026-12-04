@@ -117,10 +117,11 @@ describe('the Marketplace description (written by Torque)', async () => {
       listingDescription(119, acc, 'Byron Green', 'A youth side-by-side built for family off-road adventures! A great option for younger riders learning the ropes under adult supervision.'),
     ).toBe(
       [
-        'NO DEALER FEES · ~$119/mo WAC · In stock in Florence\nMessage me for out-the-door price.',
+        'NO DEALER FEES · Est. monthly payments of $119* · In stock in Florence\nMessage me for out-the-door price.',
         'A youth side-by-side built for family off-road adventures! A great option for younger riders learning the ropes under adult supervision.',
         acc,
         'Byron Green · Shoals Outdoor Sports',
+        '*With approved credit. Estimated payment; actual rate, term, down payment and payment depend on credit approval.',
       ].join('\n\n'),
     );
   });
@@ -130,7 +131,7 @@ describe('the Marketplace description (written by Torque)', async () => {
     );
   });
   it('says Tuscumbia for a Tuscumbia unit', () => {
-    expect(listingDescription(250, '', 'Byron Green', '', 'Shoals Outdoor Sports - Tuscumbia').split('\n')[0]).toBe('NO DEALER FEES · ~$250/mo WAC · In stock in Tuscumbia');
+    expect(listingDescription(250, '', 'Byron Green', '', 'Shoals Outdoor Sports - Tuscumbia').split('\n')[0]).toBe('NO DEALER FEES · Est. monthly payments of $250* · In stock in Tuscumbia');
   });
 });
 
