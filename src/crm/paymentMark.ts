@@ -1,14 +1,18 @@
 /**
- * THE PAYMENT WATERMARK ("$100 PER MONTH (WAC) / INBOX FOR DETAILS"): the call to action is a Messenger inbox, never a phone call,
- * drawn here for each listing because the amount changes per unit. Same look
- * as before minus the scenery: slanted white Anton lettering with a black
- * outline and a blue swoosh under the first line, nothing else. Colors are
- * the store logo's: blue #5290C8, black, white.
+ * THE PAYMENT WATERMARK, drawn here for each listing because the amount
+ * changes per unit:
+ *
+ *   EST. MONTHLY PAYMENTS OF
+ *   $520*
+ *   *WITH APPROVED CREDIT
+ *
+ * Plain upright white Anton lettering with a black outline, nothing else
+ * (no slant, no swoosh): less is more. With Byron's badge, it's the only
+ * thing on the photos.
  */
-const BLUE = '#5290c8';
 const BLACK = '#000000';
 const WHITE = '#fdfdfe';
-const SLANT = 0.2;
+const SLANT = 0;
 const SIZE = 260;
 const GAP = 70;
 const FONT = 'TorqueAnton';
@@ -33,7 +37,7 @@ export function paymentText(payment: number): string {
   return `$${whole ? Math.round(payment).toLocaleString('en-US') : payment.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-export const paymentLines = (payment: number): [string, string] => [`${paymentText(payment)} PER MONTH (WAC)`, 'INBOX FOR DETAILS'];
+export const paymentLines = (payment: number): [string, string, string] => ['EST. MONTHLY PAYMENTS OF', `${paymentText(payment)}*`, '*WITH APPROVED CREDIT'];
 
 const canvas = (w: number, h: number) => {
   const c = document.createElement('canvas');
@@ -76,24 +80,6 @@ function textLayer(lines: [string, number][]) {
   o.setTransform(1, 0, -SLANT, 1, h * SLANT * 0.6, 0);
   o.drawImage(flat, 0, 0);
   return { image: out, rows };
-}
-
-function swoosh(w: number, h: number) {
-  const im = canvas(w, h);
-  const d = ctx2d(im);
-  d.beginPath();
-  d.moveTo(w * 0.04, h);
-  d.lineTo(w * 0.06, h * 0.2);
-  d.lineTo(w, 0);
-  d.lineTo(w * 0.95, h * 0.75);
-  d.closePath();
-  d.fillStyle = BLUE;
-  d.fill();
-  d.strokeStyle = BLACK;
-  d.lineWidth = Math.max(2, Math.floor(h / 6));
-  d.lineJoin = 'miter';
-  d.stroke();
-  return im;
 }
 
 /** The shape grown by r pixels, in one color (the sticker edge). */
@@ -148,10 +134,11 @@ function cropToContent(c: HTMLCanvasElement) {
 /** The payment watermark as a PNG data URL (transparent background). */
 export async function paymentMark(payment: number): Promise<string> {
   await loadFont();
-  const [first, second] = paymentLines(payment);
-  const { image: txt, rows } = textLayer([
-    [first, 1.0],
-    [second, 0.7],
+  const [first, second, third] = paymentLines(payment);
+  const { image: txt } = textLayer([
+    [first, 0.55],
+    [second, 1.0],
+    [third, 0.38],
   ]);
   const W = txt.width;
   const edge = Math.max(4, Math.floor(SIZE / 40));
@@ -160,8 +147,6 @@ export async function paymentMark(payment: number): Promise<string> {
   const a = ctx2d(art);
   a.translate(margin, margin);
   a.drawImage(txt, 30, 0);
-  a.drawImage(swoosh(Math.floor(W * 0.86), Math.floor(SIZE * 0.22)), Math.floor(W * 0.1), rows[0].bottom + Math.floor(GAP * 0.15));
-  a.drawImage(txt, 30, 0); // letters stay on top
   a.setTransform(1, 0, 0, 1, 0, 0);
   // A thin black rim around everything so it reads on any photo.
   const out = canvas(art.width, art.height);

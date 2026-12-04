@@ -111,31 +111,53 @@ describe('listing description is written by Torque', async () => {
 describe('the Marketplace description (written by Torque)', async () => {
   const { listingDescription } = await import('../src/crm/lister');
   const { accessoryBlock: block } = await import('../src/crm/accessories');
-  it("matches Byron's example (the Ranger 150 EFI), website kept at the bottom", () => {
+  it('less is more: the hook up top, then accessories and specs, no blurb (the Ranger 150 EFI)', () => {
     const acc = block([{ key: 'k', part: '', description: 'Roof, windshield and back panel kit', price: 534.99, labor: 0 }], 5999);
     expect(
-      listingDescription(119, acc, 'Byron Green', 'A youth side-by-side built for family off-road adventures! A great option for younger riders learning the ropes under adult supervision.'),
+      listingDescription(119, acc, 'Byron Green', 'Specs:\n• Engine: 149 cc'),
     ).toBe(
       [
-        'A youth side-by-side built for family off-road adventures! A great option for younger riders learning the ropes under adult supervision.',
-        '✅ NO DEALER FEES!',
-        'Equipped with:',
-        '• Roof, windshield and back panel kit',
-        '💰 Accessories: $534.99',
-        'Total equipped price: $6,533.99',
-        'Payments as low as $119/mo (WAC; ask for financing terms).',
-        '⏳ Message me with any questions or to set up a time to see this unit!',
-        '‼️ Ask for Byron Green ‼️',
-        'Shoals Outdoor Sports',
-        '3516 Florence Blvd, Florence, AL 35634',
-        '🌐 shoalsoutdoorsports dot com',
+        'NO DEALER FEES · Est. monthly payments of $119* · In stock in Florence\nMessage me for out-the-door price.',
+        acc,
+        'Specs:\n• Engine: 149 cc',
+        'Byron Green · Shoals Outdoor Sports',
+        '*With approved credit. Estimated payment; actual rate, term, down payment and payment depend on credit approval.',
       ].join('\n\n'),
     );
   });
   it('leaves out what a unit does not have (no blurb, accessories or payment)', () => {
     expect(listingDescription(null, '', 'Byron Green')).toBe(
-      '✅ NO DEALER FEES!\n\n⏳ Message me with any questions or to set up a time to see this unit!\n\n‼️ Ask for Byron Green ‼️\n\nShoals Outdoor Sports\n\n3516 Florence Blvd, Florence, AL 35634\n\n🌐 shoalsoutdoorsports dot com',
+      'NO DEALER FEES · In stock in Florence\nMessage me for out-the-door price.\n\nByron Green · Shoals Outdoor Sports',
     );
+  });
+  it('says Tuscumbia for a Tuscumbia unit', () => {
+    expect(listingDescription(250, '', 'Byron Green', '', 'Shoals Outdoor Sports - Tuscumbia').split('\n')[0]).toBe('NO DEALER FEES · Est. monthly payments of $250* · In stock in Tuscumbia');
+  });
+});
+
+describe('the specs list (from the dealer website, no blurb)', async () => {
+  const { specList } = await import('../src/crm/lister');
+  it('pulls the handful buyers ask about, short and plain', () => {
+    const Specs =
+      'Brakes:<p>Front / Rear - 4-wheel hydraulic disc</p><p>Parking - Park in-transmission</p>,Ground Clearance:14 in. (36 cm),Width:Overall - 65 in. (165 cm),Drive System:Type - Selectable on-demand all-wheel drive, AWD / 2WD / VersaTrac Turf Mode,Displacement:999 cc,Engine:4-Stroke, DOHC,Fuel Capacity:11.5 gal. (43.5 l),Horsepower:82 hp,Seating:6 person capacity; Type - 6-person, dual-row,Steering:Tilt adjustment; Electronic power steering - High-output EPS,Cargo Box Capacity:1,000 lb. (454 kg),Towing Capacity:2,500 lb. (1,134 kg); Winch - 4,500 lb.,Warranty:6 months';
+    expect(specList({ raw: { objectID: 'x', Specs }, usage: null, condition: 'New' })).toBe(
+      [
+        'Specs:',
+        '• Engine: 999 cc, 82 hp',
+        '• Seats: 6',
+        '• Drive: Selectable on-demand all-wheel drive',
+        '• Power steering (EPS)',
+        '• Towing: 2,500 lb.',
+        '• Cargo box: 1,000 lb.',
+        '• Ground clearance: 14 in.',
+        '• Width: 65 in.',
+        '• Fuel: 11.5 gal.',
+      ].join('\n'),
+    );
+  });
+  it('nothing when the website has no specs; used units show their miles/hours', () => {
+    expect(specList({ raw: { objectID: 'x', Specs: '' }, usage: null, condition: 'New' })).toBe('');
+    expect(specList({ raw: { objectID: 'x', Specs: 'Horsepower:44 hp' }, usage: '1,200 mi', condition: 'Used' })).toBe('Specs:\n• Engine: 44 hp\n• Usage: 1,200 mi');
   });
 });
 

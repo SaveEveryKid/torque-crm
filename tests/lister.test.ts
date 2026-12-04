@@ -33,15 +33,14 @@ describe('Torque Marketplace Lister (extension)', () => {
     expect(B.constants.fuelTypes('2026 Polaris Ranger XP Kinetic Ultimate')).toEqual(['Electric']);
     expect(B.constants.LOCATION).toBe('Florence, Alabama');
     expect(B.constants.MAX_PHOTOS).toBe(20);
-    // The payment you typed, exactly (from your grid).
+    // Less is more: the hook first (the payment you typed, exactly), details underneath.
     expect(B.constants.describe(100)).toBe(
-      'Payments as low as $100/mo (WAC)\n✅️ NO DEALER FEES! ✅️\n\n⏳️ Message me with any questions or to set up a time to see this unit! ⏳️\n\n‼️Ask for Byron Green‼️\nShoals Outdoor Sports\n3516 Florence Blvd Florence, AL 35634\n🌐 shoalsoutdoorsports dot com',
+      'NO DEALER FEES · Est. monthly payments of $100* · In stock in Florence\nMessage me for out-the-door price.\n\nByron Green · Shoals Outdoor Sports\n\n*With approved credit. Estimated payment; actual rate, term, down payment and payment depend on credit approval.',
     );
-    expect(B.constants.describe(1234.5)).toContain('Payments as low as $1,234.50/mo (WAC)');
-    expect(B.constants.describe(99.99)).toContain('Payments as low as $99.99/mo (WAC)');
-    // No payment: that line is left out.
-    expect(B.constants.describe(null)).toBe(B.constants.describe(100).replace('Payments as low as $100/mo (WAC)\n', ''));
-    expect(B.constants.describe(null).startsWith('✅️ NO DEALER FEES! ✅️')).toBe(true);
+    expect(B.constants.describe(1234.5)).toContain('Est. monthly payments of $1,234.50*');
+    expect(B.constants.describe(99.99)).toContain('Est. monthly payments of $99.99*');
+    // No payment: none in the hook and no disclosure.
+    expect(B.constants.describe(null)).toBe('NO DEALER FEES · In stock in Florence\nMessage me for out-the-door price.\n\nByron Green · Shoals Outdoor Sports');
     expect(B.constants.describe(0)).not.toContain('{payment}');
     expect(B.constants.DESCRIPTION).not.toContain('Proudly serving');
     // Facebook flags links as spam: the website is spelled out.
@@ -49,12 +48,14 @@ describe('Torque Marketplace Lister (extension)', () => {
     expect(B.constants.DESCRIPTION).not.toContain('For Sale By Dealer');
   });
 
-  it('Call Byron top-left, the payment bottom-left, the store logo bottom-right (no generic slogans)', () => {
-    const W = [...B.constants.WATERMARKS, B.constants.PAYMENT_MARK];
-    expect(W.map((m) => [m.file ?? 'payment (drawn per listing)', m.corner])).toEqual([
-      ['watermarks/call-byron.png', 'top-left'],
-      ['payment (drawn per listing)', 'bottom-left'],
-    ]);
+  it("just the payment and Byron's see-through badge (no Call Byron, no added store logo)", () => {
+    expect(B.constants.WATERMARKS.map((m) => [m.file, m.corner])).toEqual([['watermarks/byron-badge.png', 'bottom-right']]);
+    expect(B.constants.WATERMARKS[0].opacity).toBeLessThanOrEqual(0.65);
+    expect(B.constants.PAYMENT_MARK.corner).toBe('top-left');
+    expect((B.constants as unknown as { ADD_STORE_LOGO: boolean }).ADD_STORE_LOGO).toBe(false);
+    expect(JSON.stringify(B.constants)).not.toMatch(/call-byron/i);
+    // The placement math, with a top-left mark and a bottom-left one.
+    const W = [{ width: 0.44, corner: 'top-left', opacity: 0.8 }, { width: 0.36, corner: 'bottom-left', opacity: 0.85 }];
     expect(JSON.stringify(B.constants)).not.toMatch(/no-dealer-fees|easy-buying/i);
     expect(B.constants.STORE_LOGO_CORNER).toBe('bottom-right');
     for (const m of W) expect(m.opacity).toBeGreaterThan(0.7), expect(m.opacity).toBeLessThan(1);
@@ -77,7 +78,14 @@ describe('Torque Marketplace Lister (extension)', () => {
   });
 
   it('when the store logo is in another corner, that watermark moves to the free one', () => {
-    const W = [...B.constants.WATERMARKS, B.constants.PAYMENT_MARK];
+    // Byron's own photos (no logo): badge bottom-right, payment top-left. On a dealer photo,
+    // a mark that would sit on the store's logo takes the other corner on that side.
+    const clear = (B.watermark as unknown as { keepClear: (s: unknown[], l: string | null) => { corner: string }[] }).keepClear;
+    const both = (logo: string | null) => clear([...B.constants.WATERMARKS, B.constants.PAYMENT_MARK], logo).map((s) => s.corner);
+    expect(both(null)).toEqual(['bottom-right', 'top-left']);
+    expect(both('bottom-right')).toEqual(['bottom-left', 'top-left']);
+    expect(both('top-left')).toEqual(['bottom-right', 'top-right']);
+    const W = [{ width: 0.44, corner: 'top-left', opacity: 0.8 }, { width: 0.36, corner: 'bottom-left', opacity: 0.85 }];
     const corners = (logo: string | null) => B.watermark.arrange(W, logo, 'bottom-right').map((s) => s.corner);
     expect(corners(null)).toEqual(['top-left', 'bottom-left']);
     expect(corners('bottom-right')).toEqual(['top-left', 'bottom-left']);
@@ -101,6 +109,17 @@ describe('Torque Marketplace Lister (extension)', () => {
     };
     for (const c of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) expect(photo(c)).toBe(c);
     expect(photo(null)).toBeNull();
+  });
+
+  it("finds exactly where the store logo is, so it can be taken off", () => {
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * 255;
+    const logo = { w: 30, h: 22, data: Float32Array.from({ length: 30 * 22 }, (_, i) => ((i % 30) * 7 + Math.floor(i / 30) * 13) % 255) };
+    const Wd = 240, Hd = 180, g = Float32Array.from({ length: Wd * Hd }, rnd);
+    const x0 = Wd - 40, y0 = Hd - 30;
+    for (let y = 0; y < logo.h; y++) for (let x = 0; x < logo.w; x++) g[(y0 + y) * Wd + x0 + x] = logo.data[y * logo.w + x];
+    const box = (B.watermark as unknown as { logoBox: (g: Float32Array, W: number, H: number, t: unknown[]) => unknown }).logoBox(g, Wd, Hd, [logo]);
+    expect(box).toEqual({ corner: 'bottom-right', x: x0, y: y0, w: 30, h: 22 });
   });
 
   it("photos with the store's branded frame are recognised (and left out), plain photos are not", () => {
@@ -176,5 +195,13 @@ describe('OfferUp is remembered separately from Facebook', () => {
     const { toListing } = await import('../src/crm/lister');
     const u = { id: 'u1', title: '2026 Polaris Ranger', year: '2026', make: 'Polaris', model: 'Ranger', price: 21999, condition: 'New', stock: 'R1' } as never;
     expect(toListing(u, ['https://cdpcdn.dx1app.com/a.jpg'], 299, null)).toMatchObject({ condition: 'New', stock: 'R1', photos: ['https://cdpcdn.dx1app.com/a.jpg'] });
+  });
+});
+
+describe('the payment watermark wording', async () => {
+  const { paymentLines } = await import('../src/crm/paymentMark');
+  it('says est. monthly payments with the WAC disclosure', () => {
+    expect(paymentLines(520)).toEqual(['EST. MONTHLY PAYMENTS OF', '$520*', '*WITH APPROVED CREDIT']);
+    expect(paymentLines(99.5)[1]).toBe('$99.50*');
   });
 });

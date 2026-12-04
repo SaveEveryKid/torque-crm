@@ -56,6 +56,19 @@
     });
   }
 
+  /**
+   * Corners around a store logo already on the photo (a dealer photo): any
+   * mark that would sit on it takes the other corner on the same side
+   * (bottom-right ↔ bottom-left, top-left ↔ top-right). Byron's own photos
+   * have no logo, so everything stays put: badge bottom-right, payment top-left.
+   */
+  function keepClear(specs, logoCorner) {
+    var flip = { "top-left": "top-right", "top-right": "top-left", "bottom-left": "bottom-right", "bottom-right": "bottom-left" };
+    return specs.map(function (spec) {
+      return cornerSpec(spec, logoCorner && spec.corner === logoCorner ? flip[spec.corner] : spec.corner);
+    });
+  }
+
   /** Grey values (0..255) of RGBA pixels. */
   function grayOf(rgba) {
     var n = rgba.length / 4, g = new Float32Array(n);
@@ -64,7 +77,7 @@
   }
 
   /** Best normalised match of a template anywhere in one corner region of a grey image. */
-  function bestMatch(gray, W, x0, y0, rw, rh, t) {
+  function bestMatch(gray, W, x0, y0, rw, rh, t, at) {
     if (t.w > rw || t.h > rh) return -1;
     var tm = 0, i, j;
     for (i = 0; i < t.data.length; i += 1) tm += t.data[i];
@@ -87,7 +100,10 @@
         var varp = sq - (sum * sum) / n;
         if (varp <= 0) continue;
         var score = cross / (Math.sqrt(varp) * tn);
-        if (score > best) best = score;
+        if (score > best) {
+          best = score;
+          if (at) { at.x = x; at.y = y; at.w = t.w; at.h = t.h; }
+        }
       }
     }
     return best;
@@ -99,13 +115,21 @@
    * logo, also grey, at a few sizes.
    */
   function logoCorner(gray, W, H, templates, threshold) {
+    var box = logoBox(gray, W, H, templates, threshold);
+    return box ? box.corner : null;
+  }
+
+  /** Where the store's logo is: { corner, x, y, w, h } on the shrunk grey image, or null. */
+  function logoBox(gray, W, H, templates, threshold) {
     var rw = Math.floor(W * 0.38), rh = Math.floor(H * 0.38);
     var at = { "top-left": [0, 0], "top-right": [W - rw, 0], "bottom-left": [0, H - rh], "bottom-right": [W - rw, H - rh] };
     var found = null, top = threshold == null ? 0.55 : threshold;
     CORNERS.forEach(function (c) {
-      var s = -1;
-      templates.forEach(function (t) { s = Math.max(s, bestMatch(gray, W, at[c][0], at[c][1], rw, rh, t)); });
-      if (s > top) { top = s; found = c; }
+      templates.forEach(function (t) {
+        var pos = {};
+        var s = bestMatch(gray, W, at[c][0], at[c][1], rw, rh, t, pos);
+        if (s > top) { top = s; found = { corner: c, x: pos.x, y: pos.y, w: pos.w, h: pos.h }; }
+      });
     });
     return found;
   }
@@ -131,11 +155,12 @@
     });
   }
 
-  /** Finds the store's logo corner on a decoded photo. */
+  /** Finds the store's logo on a decoded photo: { corner, x, y, w, h } as shares (0..1) of the photo, or null. */
   function findLogo(photo, templates) {
     if (!templates || !templates.length) return null;
     var h = Math.max(1, Math.round(SMALL * photo.height / photo.width));
-    return logoCorner(shrinkGray(photo, SMALL, h), SMALL, h, templates);
+    var b = logoBox(shrinkGray(photo, SMALL, h), SMALL, h, templates);
+    return b ? { corner: b.corner, x: b.x / SMALL, y: b.y / h, w: b.w / SMALL, h: b.h / h } : null;
   }
 
   /**
@@ -194,13 +219,14 @@
       photo.close();
       return null;
     }
-    var logoAt = logo ? findLogo(photo, logo.templates) : null;
-    // No store logo on this photo: add it in its usual corner.
+    var found = logo ? findLogo(photo, logo.templates) : null;
+    var logoAt = found ? found.corner : null;
+    // No store logo on this photo: add it in its usual corner (only if that's turned on).
     if (logo && !logoAt && logo.bitmap && logo.spec) {
       var lp = logoPlacement(W, H, logo.bitmap.width, logo.bitmap.height, logo.spec, logo.usualCorner);
       ctx.drawImage(logo.bitmap, lp.x, lp.y, lp.w, lp.h);
     }
-    var specs = arrange(marks.map(function (m) { return m.spec; }), logoAt, logo && logo.usualCorner);
+    var specs = keepClear(marks.map(function (m) { return m.spec; }), logoAt);
     marks.forEach(function (m, i) {
       var p = placement(W, H, m.bitmap.width, m.bitmap.height, specs[i]);
       ctx.globalAlpha = m.spec.opacity == null ? 0.85 : m.spec.opacity;
@@ -219,6 +245,8 @@
     isStoreFramed: isStoreFramed,
     cornerSpec: cornerSpec,
     arrange: arrange,
+    keepClear: keepClear,
+    logoBox: logoBox,
     grayOf: grayOf,
     logoCorner: logoCorner,
     logoPlacement: logoPlacement,

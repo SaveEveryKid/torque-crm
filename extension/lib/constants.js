@@ -8,29 +8,34 @@
   // monthly payment you type in Torque CRM (from your grid); that line is left
   // out when there's none. {accessories} is the unit's accessories and total
   // as equipped (from Torque CRM), left out when it has none.
+  // Less is more: the hook in the first two lines (what buyers see before
+  // "See more"), the details underneath. Torque CRM normally sends its own
+  // description (same layout); this is the fallback.
   var description = [
-    "Payments as low as {payment} (WAC)",
-    "✅️ NO DEALER FEES! ✅️",
+    "NO DEALER FEES · Est. monthly payments of {payment}* · In stock in Florence",
+    "Message me for out-the-door price.",
     "",
     "{accessories}",
     "",
-    "⏳️ Message me with any questions or to set up a time to see this unit! ⏳️",
+    "Byron Green · Shoals Outdoor Sports",
     "",
-    "‼️Ask for Byron Green‼️",
-    "Shoals Outdoor Sports",
-    "3516 Florence Blvd Florence, AL 35634",
-    "🌐 shoalsoutdoorsports dot com"
+    "*With approved credit. Estimated payment; actual rate, term, down payment and payment depend on credit approval."
   ].join("\n");
 
   /** The description for one unit: its monthly payment and accessories filled in. */
   function describe(payment, accessories) {
     var p = Number(payment);
     var lines = description.split("\n");
-    if (!(p > 0)) lines = lines.filter(function (l) { return l.indexOf("{payment}") === -1; });
+    if (!(p > 0)) {
+      // No payment: none in the hook, and no disclosure for it.
+      lines = lines.map(function (l) { return l.replace(" · Est. monthly payments of {payment}*", ""); });
+      var d = lines.findIndex(function (l) { return l.indexOf("*With approved credit") === 0; });
+      if (d > 0) lines.splice(d - 1, 2);
+    }
     var block = String(accessories || "").trim();
     var at = lines.indexOf("{accessories}");
     if (!block) lines.splice(at, lines[at + 1] === "" ? 2 : 1);
-    return lines.join("\n").replace("{payment}", p > 0 ? money(p) + "/mo" : "").replace("{accessories}", function () { return block; });
+    return lines.join("\n").replace("{payment}", p > 0 ? money(p) : "").replace("{accessories}", function () { return block; });
   }
 
   /** $100, $99.50, $1,250: the payment exactly as typed. */
@@ -90,7 +95,7 @@
     LISTING_STATE_KEY: "torqueMarketplaceListing",
     // Every unit sent to Facebook (id → when, title), so Torque CRM can mark it Listed.
     LISTED_KEY: "torqueListedUnits",
-    VERSION: "0.14.2",
+    VERSION: "0.16.0",
     // OfferUp: the same unit, photos and description on offerup.com's own posting page.
     OFFERUP: {
       // The posting form opens over OfferUp's home page (Post → Sell an item); offerup.com/post only says "update your app".
@@ -109,21 +114,23 @@
       ZIP: "35634",
       LISTED_KEY: "torqueEbayListed"
     },
-    // The watermarks on every photo: a little see-through, nothing else changed.
-    // "CALL BYRON @ 256-762-0959" top-left, the payment bottom-left, the store's
-    // logo bottom-right. If a photo has the store's logo in another corner, the
-    // watermark from that corner moves to the free one.
+    // ALL THAT GOES ON THE PHOTOS (0.16.0): Byron's badge (store logo +
+    // "Byron Green 256-762-0959") bottom-right and the payment top-left, both
+    // see-through so the unit stays the star. Made for Byron's own clean
+    // photos; on a dealer photo, a mark that would sit on the store's logo
+    // takes the other corner on that side. No Call Byron, no added store logo.
     WATERMARKS: [
-      { file: "watermarks/call-byron.png", width: 0.44, corner: "top-left", opacity: 0.8 }
+      { file: "watermarks/byron-badge.png", width: 0.3, corner: "bottom-right", opacity: 0.6 }
     ],
-    // "$100 PER MONTH (WAC) / INBOX BYRON GREEN FOR DETAILS": drawn by Torque CRM
-    // for each listing (the amount you type), bottom-left.
-    PAYMENT_MARK: { width: 0.36, corner: "bottom-left", opacity: 0.85 },
+    // "EST. MONTHLY PAYMENTS OF / $520* / *WITH APPROVED CREDIT": drawn by
+    // Torque CRM for each listing (the amount you type), top-left.
+    PAYMENT_MARK: { width: 0.3, corner: "top-left", opacity: 0.8 },
     STORE_LOGO_CORNER: "bottom-right",
     // A small grey copy of the store's logo, used to find which corner it's in.
     STORE_LOGO_TEMPLATE: "lib/store-logo.png",
-    // The full-colour Shoals Outdoor Sports logo, added (bottom-right) to any
-    // photo that doesn't already have it in a corner.
+    // The full-colour Shoals Outdoor Sports logo. No longer added to photos
+    // (the badge carries it).
     STORE_LOGO: { file: "watermarks/store-logo.png", width: 0.21, portraitWidth: 0.3, margin: 0.03 },
+    ADD_STORE_LOGO: false,
   };
 })();
