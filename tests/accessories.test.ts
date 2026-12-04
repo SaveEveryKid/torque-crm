@@ -111,31 +111,26 @@ describe('listing description is written by Torque', async () => {
 describe('the Marketplace description (written by Torque)', async () => {
   const { listingDescription } = await import('../src/crm/lister');
   const { accessoryBlock: block } = await import('../src/crm/accessories');
-  it("matches Byron's example (the Ranger 150 EFI), website kept at the bottom", () => {
+  it('less is more: the hook up top, the details underneath (the Ranger 150 EFI)', () => {
     const acc = block([{ key: 'k', part: '', description: 'Roof, windshield and back panel kit', price: 534.99, labor: 0 }], 5999);
     expect(
       listingDescription(119, acc, 'Byron Green', 'A youth side-by-side built for family off-road adventures! A great option for younger riders learning the ropes under adult supervision.'),
     ).toBe(
       [
+        'NO DEALER FEES · ~$119/mo WAC · In stock in Florence\nMessage me for out-the-door price.',
         'A youth side-by-side built for family off-road adventures! A great option for younger riders learning the ropes under adult supervision.',
-        '✅ NO DEALER FEES!',
-        'Equipped with:',
-        '• Roof, windshield and back panel kit',
-        '💰 Accessories: $534.99',
-        'Total equipped price: $6,533.99',
-        'Payments as low as $119/mo (WAC; ask for financing terms).',
-        '⏳ Message me with any questions or to set up a time to see this unit!',
-        '‼️ Ask for Byron Green ‼️',
-        'Shoals Outdoor Sports',
-        '3516 Florence Blvd, Florence, AL 35634',
-        '🌐 shoalsoutdoorsports dot com',
+        acc,
+        'Byron Green · Shoals Outdoor Sports',
       ].join('\n\n'),
     );
   });
   it('leaves out what a unit does not have (no blurb, accessories or payment)', () => {
     expect(listingDescription(null, '', 'Byron Green')).toBe(
-      '✅ NO DEALER FEES!\n\n⏳ Message me with any questions or to set up a time to see this unit!\n\n‼️ Ask for Byron Green ‼️\n\nShoals Outdoor Sports\n\n3516 Florence Blvd, Florence, AL 35634\n\n🌐 shoalsoutdoorsports dot com',
+      'NO DEALER FEES · In stock in Florence\nMessage me for out-the-door price.\n\nByron Green · Shoals Outdoor Sports',
     );
+  });
+  it('says Tuscumbia for a Tuscumbia unit', () => {
+    expect(listingDescription(250, '', 'Byron Green', '', 'Shoals Outdoor Sports - Tuscumbia').split('\n')[0]).toBe('NO DEALER FEES · ~$250/mo WAC · In stock in Tuscumbia');
   });
 });
 

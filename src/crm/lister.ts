@@ -97,29 +97,27 @@ export function useLister(): ListerInfo | false | null {
 }
 
 /**
- * The Marketplace description, laid out the way Byron wrote it:
+ * The Marketplace description. Less is more: buyers only see the first two
+ * lines before "See more", so those carry the hook and the details go underneath.
+ *
+ *   NO DEALER FEES · ~$119/mo WAC · In stock in Florence      ← the hook
+ *   Message me for out-the-door price.
  *
  *   A youth side-by-side built for family off-road adventures! …   ← short blurb
- *   ✅ NO DEALER FEES!
- *   Equipped with: • …  💰 Base unit  💰 Accessories  Total equipped price
- *   Payments as low as $119/mo (WAC; ask for financing terms).
- *   ⏳ Message me…  ‼️ Ask for Byron Green ‼️  store, address, website
  *
- * (a blank line between each part). Parts with nothing to say are left out.
+ *   Equipped with: • …  💰 Base unit  💰 Accessories  Total equipped price
+ *
+ *   Byron Green · Shoals Outdoor Sports
+ *
+ * Parts with nothing to say are left out (no payment: no payment in the hook).
  */
-export function listingDescription(payment: number | null, accessories: string, name = 'Byron Green', blurb = ''): string {
-  const parts: string[] = [];
+export function listingDescription(payment: number | null, accessories: string, name = 'Byron Green', blurb = '', store: string | null = null): string {
+  const town = /tuscumbia/i.test(store ?? '') ? 'Tuscumbia' : 'Florence';
+  const hook = ['NO DEALER FEES', ...(payment && payment > 0 ? [`~${paymentText(payment)}/mo WAC`] : []), `In stock in ${town}`].join(' · ');
+  const parts: string[] = [`${hook}\nMessage me for out-the-door price.`];
   if (blurb.trim()) parts.push(blurb.trim());
-  parts.push('✅ NO DEALER FEES!');
   if (accessories.trim()) parts.push(accessories.trim());
-  if (payment && payment > 0) parts.push(`Payments as low as ${paymentText(payment)}/mo (WAC; ask for financing terms).`);
-  parts.push(
-    '⏳ Message me with any questions or to set up a time to see this unit!',
-    `‼️ Ask for ${name.trim() || 'Byron Green'} ‼️`,
-    'Shoals Outdoor Sports',
-    '3516 Florence Blvd, Florence, AL 35634',
-    '🌐 shoalsoutdoorsports dot com',
-  );
+  parts.push(`${name.trim() || 'Byron Green'} · Shoals Outdoor Sports`);
   return parts.join('\n\n');
 }
 
@@ -157,7 +155,7 @@ export async function rememberPayment(id: string, payment: number): Promise<void
 }
 
 /** The oldest Torque Marketplace Lister that does everything this CRM asks (description as written, Year and Florence picked for you). */
-export const MIN_EXTENSION = '0.13.0';
+export const MIN_EXTENSION = '0.15.0';
 
 /** Is version a older than b ("0.8.0" < "0.9.0" < "0.10.0")? */
 export function olderThan(a: string | undefined, b: string): boolean {
@@ -196,7 +194,7 @@ export async function listOnMarketplace(u: ListingUnit): Promise<void> {
  * description, price, New or Used, the Vehicles category and Florence as the
  * location. You check it and click Post item yourself.
  */
-export const MIN_EXTENSION_OFFERUP = '0.10.2';
+export const MIN_EXTENSION_OFFERUP = '0.15.0';
 
 export async function listOnOfferUp(u: ListingUnit): Promise<void> {
   const r = await ask('LIST_ON_OFFERUP', u, 20000).catch((e: Error) => {
@@ -213,7 +211,7 @@ export async function listOnOfferUp(u: ListingUnit): Promise<void> {
  * then it fills the listing form: photos, title, VIN, year, make, model,
  * mileage, price, ZIP, description and the Classified ad format. You click List.
  */
-export const MIN_EXTENSION_EBAY = '0.12.0';
+export const MIN_EXTENSION_EBAY = '0.15.0';
 
 export async function listOnEbay(u: ListingUnit): Promise<void> {
   const r = await ask('LIST_ON_EBAY', u, 20000).catch((e: Error) => {

@@ -8,25 +8,23 @@
   // monthly payment you type in Torque CRM (from your grid); that line is left
   // out when there's none. {accessories} is the unit's accessories and total
   // as equipped (from Torque CRM), left out when it has none.
+  // Less is more: the hook in the first two lines (what buyers see before
+  // "See more"), the details underneath. Torque CRM normally sends its own
+  // description (same layout); this is the fallback.
   var description = [
-    "Payments as low as {payment} (WAC)",
-    "✅️ NO DEALER FEES! ✅️",
+    "NO DEALER FEES · ~{payment} WAC · In stock in Florence",
+    "Message me for out-the-door price.",
     "",
     "{accessories}",
     "",
-    "⏳️ Message me with any questions or to set up a time to see this unit! ⏳️",
-    "",
-    "‼️Ask for Byron Green‼️",
-    "Shoals Outdoor Sports",
-    "3516 Florence Blvd Florence, AL 35634",
-    "🌐 shoalsoutdoorsports dot com"
+    "Byron Green · Shoals Outdoor Sports"
   ].join("\n");
 
   /** The description for one unit: its monthly payment and accessories filled in. */
   function describe(payment, accessories) {
     var p = Number(payment);
     var lines = description.split("\n");
-    if (!(p > 0)) lines = lines.filter(function (l) { return l.indexOf("{payment}") === -1; });
+    if (!(p > 0)) lines = lines.map(function (l) { return l.replace(" · ~{payment} WAC", ""); });
     var block = String(accessories || "").trim();
     var at = lines.indexOf("{accessories}");
     if (!block) lines.splice(at, lines[at + 1] === "" ? 2 : 1);
@@ -90,7 +88,7 @@
     LISTING_STATE_KEY: "torqueMarketplaceListing",
     // Every unit sent to Facebook (id → when, title), so Torque CRM can mark it Listed.
     LISTED_KEY: "torqueListedUnits",
-    VERSION: "0.14.2",
+    VERSION: "0.15.0",
     // OfferUp: the same unit, photos and description on offerup.com's own posting page.
     OFFERUP: {
       // The posting form opens over OfferUp's home page (Post → Sell an item); offerup.com/post only says "update your app".
@@ -110,12 +108,10 @@
       LISTED_KEY: "torqueEbayListed"
     },
     // The watermarks on every photo: a little see-through, nothing else changed.
-    // "CALL BYRON @ 256-762-0959" top-left, the payment bottom-left, the store's
-    // logo bottom-right. If a photo has the store's logo in another corner, the
-    // watermark from that corner moves to the free one.
-    WATERMARKS: [
-      { file: "watermarks/call-byron.png", width: 0.44, corner: "top-left", opacity: 0.8 }
-    ],
+    // Just the payment bottom-left and the store's logo bottom-right (the
+    // "CALL BYRON" graphic was dropped in 0.15.0: less is more). If a photo has
+    // the store's logo in another corner, the payment moves to a free one.
+    WATERMARKS: [],
     // "$100 PER MONTH (WAC) / INBOX BYRON GREEN FOR DETAILS": drawn by Torque CRM
     // for each listing (the amount you type), bottom-left.
     PAYMENT_MARK: { width: 0.36, corner: "bottom-left", opacity: 0.85 },

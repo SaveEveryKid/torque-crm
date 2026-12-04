@@ -97,7 +97,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedBlurb, asked, blurb]);
   // The description, written here (blurb, accessories and total included); the extension types it exactly.
-  const description = listingDescription(payment, accessories, settings.name, shown);
+  const description = listingDescription(payment, accessories, settings.name, shown, u.location);
   const outdated = !!lister && olderThan(lister.version, needs);
   const toggle = (p: string) => setOff((s) => (s.has(p) ? new Set([...s].filter((x) => x !== p)) : new Set([...s, p])));
 
@@ -233,7 +233,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
           })}
         </div>
         <p className="muted small">
-          The only change to the photos: CALL BYRON @ 256-762-0959 and your payment on top, arranged around the Shoals Outdoor Sports logo. Any photo without
+          The only change to the photos: your payment bottom-left and the Shoals Outdoor Sports logo. Any photo without
           the logo (your own photos too) gets it in the bottom-right, the same one the website uses. Click a photo to leave it out.
         </p>
 
@@ -309,7 +309,7 @@ function InstallSteps({ update, needs = MIN_EXTENSION }: { update?: string; need
       </strong>
       {update && (
         <span className="small">
-          The old one leaves out your accessories and total price, and makes you pick the Year and Florence, AL yourself.
+          The old one still puts the Call Byron graphic on your photos and writes the old long description.
         </span>
       )}
       <ol className="small help-steps">
