@@ -31,7 +31,10 @@ export async function readRows(db: D1Database, since: number, after = ''): Promi
   await init(db);
   const q =
     since > 0
-      ? db.prepare('SELECT k, v, t FROM kv WHERE t > ?1 AND k > ?2 ORDER BY k LIMIT ?3').bind(since, after, PAGE)
+      ? // INDEXED BY kv_t: read only the rows changed since `since`. Without it D1 walks
+        // every row in key order on each 15-second sync, which used up the free plan's
+        // 5M rows-read/day on 12/8/26.
+        db.prepare('SELECT k, v, t FROM kv INDEXED BY kv_t WHERE t > ?1 AND k > ?2 ORDER BY k LIMIT ?3').bind(since, after, PAGE)
       : db.prepare('SELECT k, v, t FROM kv WHERE v IS NOT NULL AND k > ?1 ORDER BY k LIMIT ?2').bind(after, PAGE);
   return (await q.all<Row>()).results;
 }
