@@ -7,7 +7,7 @@ import { ago, go } from '../ui/kit';
 /** Drag a customer to another column to move their stage. */
 export function Pipeline() {
   const customers = useCustomers();
-  const [track, setTrack] = useState<Track>(() => (localStorage.getItem('torque.pipeline') === 'kenect' ? 'kenect' : 'email'));
+  const [track, setTrack] = useState<Track>(() => pipelineOf({ pipeline: localStorage.getItem('torque.pipeline') as Track | null }));
   const pick = (t: Track) => {
     setTrack(t);
     try {

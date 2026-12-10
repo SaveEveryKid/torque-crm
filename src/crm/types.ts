@@ -37,12 +37,13 @@ export function normalizeStage(s: string | undefined | null): Stage {
  * Kenect: past buyers from Kenect, re-engaged with a few light check-in texts.
  * Both use the same stages and move the same way; the Pipeline page shows one at a time.
  */
-export type Pipeline = 'email' | 'kenect';
+export type Pipeline = 'email' | 'kenect' | 'sports';
 export const PIPELINES: { id: Pipeline; label: string }[] = [
   { id: 'email', label: 'Email outreach' },
   { id: 'kenect', label: 'Kenect' },
+  { id: 'sports', label: 'Sports orgs' },
 ];
-export const pipelineOf = (c: { pipeline?: Pipeline | null }): Pipeline => (c.pipeline === 'kenect' ? 'kenect' : 'email');
+export const pipelineOf = (c: { pipeline?: Pipeline | null }): Pipeline => (c.pipeline === 'kenect' || c.pipeline === 'sports' ? c.pipeline : 'email');
 
 /** A unit from the dealer's inventory, attached to a customer. */
 export interface VehicleRef {

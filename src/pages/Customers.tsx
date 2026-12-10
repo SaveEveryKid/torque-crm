@@ -14,7 +14,7 @@ export function Customers() {
   const list = useMemo(() => Object.values(customers), [customers]);
   const [v, set] = useView('customers');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [importing, setImporting] = useState<false | 'email' | 'kenect'>(false);
+  const [importing, setImporting] = useState<false | 'email' | 'kenect' | 'sports'>(false);
   const [deleting, setDeleting] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
 
@@ -55,6 +55,9 @@ export function Customers() {
         <div className="row">
           <button className="btn" onClick={() => setImporting('kenect')} title="Past buyers exported from Kenect: they go on the Kenect pipeline with a few light check-in texts">
             <Icon name="upload" size={16} /> Import Kenect CSV
+          </button>
+          <button className="btn" onClick={() => setImporting('sports')} title="Sports organizations (athletic departments, tracks, ballparks, complexes): they go on the Sports orgs pipeline">
+            <Icon name="upload" size={16} /> Import Sports CSV
           </button>
           <button className="btn" onClick={() => setImporting('email')} title="Bring in customers from a spreadsheet (CSV). A Torque “EXPORT LIST + HISTORY” file brings each customer's eLead history.">
             <Icon name="upload" size={16} /> Import CSV
@@ -118,7 +121,7 @@ export function Customers() {
                         <Avatar first={c.firstName} last={c.lastName} company={c.company} />
                         <div style={{ minWidth: 0 }}>
                           <div className="name">
-                            {fullName(c)} {c.pipeline === 'kenect' && <span className="badge kenect">Kenect</span>}
+                            {fullName(c)} {c.pipeline === 'kenect' && <span className="badge kenect">Kenect</span>}{c.pipeline === 'sports' && <span className="badge">Sports</span>}
                           </div>
                           <div className="line">
                             {[`${c.firstName}${c.lastName}`.trim() ? c.company : c.title, c.phone || c.email || 'no phone'].filter(Boolean).join(' · ')}

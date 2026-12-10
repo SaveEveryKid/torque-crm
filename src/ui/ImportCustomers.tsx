@@ -68,6 +68,7 @@ export function ImportCustomers({
         texting = can.length;
         add = add.map((c) => ({ ...c, firstName: properName(c.firstName), lastName: properName(c.lastName), pipeline: 'kenect' as const, tasks: startOf.has(c.id) ? [...c.tasks, ...kenectTasks(startOf.get(c.id)!)] : c.tasks }));
       }
+      if (pipeline === 'sports') add = add.map((c) => ({ ...c, pipeline: 'sports' as const }));
       await importCustomers(add, plan.update);
       const n = plan.add.length;
       onDone(
