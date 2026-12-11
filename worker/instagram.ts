@@ -411,10 +411,13 @@ export async function igMedia(request: Request, env: Env, path: string): Promise
 
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '') || null;
 
-/** Whether Instagram answers with this token (checked at most every 10 minutes). */
-async function whoAmI(env: Env, now: number): Promise<{ username: string | null; error: string | null }> {
+/**
+ * Whether Instagram answers with this token: a good answer is kept for 10
+ * minutes; after a failure (or with Check now) it's asked again straight away.
+ */
+async function whoAmI(env: Env, now: number, fresh = false): Promise<{ username: string | null; error: string | null }> {
   const st = await getState(env.DB);
-  if (now - Number(st.me_checked || 0) < 10 * MINUTE) return { username: st.username || null, error: st.me_error || null };
+  if (!fresh && !st.me_error && now - Number(st.me_checked || 0) < 10 * MINUTE) return { username: st.username || null, error: st.me_error || null };
   try {
     // The account itself (with a system user's token, /me would be the system user, not @ridewithbyron).
     const me = await graph<{ username?: string }>('GET', `/${env.IG_USER_ID!.trim()}`, { fields: 'username' }, await igToken(env, now), { calls: 1 });
@@ -426,12 +429,12 @@ async function whoAmI(env: Env, now: number): Promise<{ username: string | null;
   }
 }
 
-async function status(env: Env, now: number): Promise<Response> {
+async function status(env: Env, now: number, fresh = false): Promise<Response> {
   const missing = [!env.IG_USER_ID?.trim() && 'IG_USER_ID', !env.IG_ACCESS_TOKEN?.trim() && 'IG_ACCESS_TOKEN'].filter(Boolean);
   const posts = (await env.DB.prepare('SELECT * FROM ig_posts ORDER BY created DESC LIMIT 300').all<IgPostRow>()).results.map(view);
   if (missing.length) return json(200, { configured: false, missing, posts });
   await igToken(env, now);
-  const me = await whoAmI(env, now);
+  const me = await whoAmI(env, now, fresh);
   const st = await getState(env.DB);
   return json(200, {
     configured: true,
@@ -503,7 +506,7 @@ export async function igApi(request: Request, env: Env, path: string, origin: st
   const now = Date.now();
   if (igConfigured(env)) await rememberOrigin(env.DB, origin);
   const method = request.method;
-  if (path === '/api/ig' && method === 'GET') return status(env, now);
+  if (path === '/api/ig' && method === 'GET') return status(env, now, new URL(request.url).searchParams.has('check'));
   if (path === '/api/ig/check' && method === 'POST') {
     const b = ((await request.json().catch(() => null)) ?? {}) as { fbListingIds?: unknown[] };
     const ids = (Array.isArray(b.fbListingIds) ? b.fbListingIds : []).map((x) => String(x).replace(/\D/g, '')).filter(Boolean).slice(0, 500);

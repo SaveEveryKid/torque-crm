@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { igWarnings, postsForUnit, removeIgPost, retryIgPost, useIgStatus, type IgPost } from '../crm/instagram';
 import type { Unit } from '../crm/inventory';
 import { when } from './kit';
@@ -77,6 +77,20 @@ export function InstagramSetup() {
   const count = (st: IgPost['status']) => posts.filter((p) => p.status === st).length;
   const queued = count('queued') + count('uploading');
   const warnings = igWarnings(s);
+  const [checking, setChecking] = useState(false);
+  const checkNow = async () => {
+    setChecking(true);
+    try {
+      await reload(true);
+    } finally {
+      setChecking(false);
+    }
+  };
+  // Opening Settings asks Instagram straight away (not the last answer).
+  useEffect(() => {
+    void checkNow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <section className="card card-pad stack">
       <h2>Instagram</h2>
@@ -92,6 +106,13 @@ export function InstagramSetup() {
         </div>
       )}
       {s?.configured && s.connected && <p className="success">Connected to Instagram{s.username ? ` as @${s.username}` : ''}.</p>}
+      {s?.configured && (
+        <div className="row">
+          <button className="btn sm" disabled={checking} onClick={() => void checkNow()}>
+            {checking ? 'Checking…' : 'Check connection now'}
+          </button>
+        </div>
+      )}
       {warnings.map((w) => (
         <div key={w} className="notice">
           {w}
@@ -105,7 +126,7 @@ export function InstagramSetup() {
         </p>
       )}
       {posts.slice(0, show).map((p) => (
-        <PostRow key={p.id} p={p} onChange={reload} />
+        <PostRow key={p.id} p={p} onChange={() => reload()} />
       ))}
       {posts.length > show && (
         <div className="row">

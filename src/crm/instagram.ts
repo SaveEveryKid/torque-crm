@@ -78,7 +78,8 @@ async function api<T>(method: string, path: string, body?: unknown, raw?: string
   return out;
 }
 
-export const loadIgStatus = () => api<IgStatus>('GET', '/api/ig');
+/** check: ask Instagram again now (instead of the last answer, kept up to 10 minutes). */
+export const loadIgStatus = (check = false) => api<IgStatus>('GET', check ? '/api/ig?check=1' : '/api/ig');
 export const retryIgPost = (id: string) => api<{ post: IgPost }>('POST', `/api/ig/posts/${id}/retry`);
 export const removeIgPost = (id: string) => api<{ ok: true }>('DELETE', `/api/ig/posts/${id}`);
 
@@ -225,12 +226,12 @@ let cached: IgStatus | null = null;
 const listeners = new Set<(s: IgStatus | null) => void>();
 
 /** Instagram's status, refreshed every minute while the page is open. */
-export function useIgStatus(): { status: IgStatus | null; error: string | null; reload: () => Promise<void> } {
+export function useIgStatus(): { status: IgStatus | null; error: string | null; reload: (check?: boolean) => Promise<void> } {
   const [status, setStatus] = useState<IgStatus | null>(cached);
   const [error, setError] = useState<string | null>(null);
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (check = false) => {
     try {
-      cached = await loadIgStatus();
+      cached = await loadIgStatus(check);
       setError(null);
       listeners.forEach((f) => f(cached));
     } catch (e) {
