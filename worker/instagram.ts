@@ -29,6 +29,15 @@ import { buildCaption, DAY, findDuplicate, IG_MAX_PHOTOS, MINUTE, nextCopyAt } f
  */
 
 export const IG_API = 'https://graph.instagram.com/v27.0';
+/**
+ * A Facebook-style token (starts "EAA": a system user's, or from Facebook
+ * Login) works on graph.facebook.com instead, the same calls on the same
+ * Instagram user ID. Torque picks the address from the token. These tokens
+ * aren't refreshed here (a system user's doesn't run out).
+ */
+export const FB_API = 'https://graph.facebook.com/v27.0';
+export const isFacebookToken = (token: string) => token.trim().startsWith('EAA');
+export const apiFor = (token: string) => (isFacebookToken(token) ? FB_API : IG_API);
 const REFRESH_URL = 'https://graph.instagram.com/refresh_access_token';
 /** Refresh the token when it's a week old (it lasts 60 days; it must be at least a day old). */
 const REFRESH_AFTER = 7 * DAY;
@@ -162,7 +171,7 @@ async function igToken(env: Env, now: number): Promise<string> {
   const st = await getState(env.DB);
   const hash = await sha256(secret);
   if (st.secret_hash === hash && st.token) return st.token;
-  await setState(env.DB, { token: secret, secret_hash: hash, token_at: now, expires: now + 60 * DAY, refresh_error: '', refresh_tried: 0 });
+  await setState(env.DB, { token: secret, secret_hash: hash, token_at: now, expires: isFacebookToken(secret) ? '' : now + 60 * DAY, refresh_error: '', refresh_tried: 0 });
   return secret;
 }
 
@@ -170,6 +179,11 @@ async function igToken(env: Env, now: number): Promise<string> {
 export async function maybeRefresh(env: Env, now: number, force = false): Promise<void> {
   const token = await igToken(env, now);
   const st = await getState(env.DB);
+  if (isFacebookToken(token)) {
+    // Not an Instagram-Login token: nothing to refresh, and it has no 60-day expiry.
+    if (st.refresh_error || st.expires) await setState(env.DB, { refresh_error: '', expires: '' });
+    return;
+  }
   if (!force && now - Number(st.token_at || now) < REFRESH_AFTER) return;
   if (!force && now - Number(st.refresh_tried || 0) < REFRESH_RETRY) return;
   try {
@@ -200,7 +214,7 @@ interface Budget {
 
 async function graph<T>(method: 'GET' | 'POST', path: string, params: Record<string, string>, token: string, budget: Budget): Promise<T> {
   if (budget.calls-- <= 0) throw new IgError('Out of calls for now.', true);
-  const url = new URL(IG_API + path);
+  const url = new URL(apiFor(token) + path);
   const p = new URLSearchParams(params);
   if (method === 'GET') url.search = p.toString();
   let res: Response;
@@ -402,7 +416,8 @@ async function whoAmI(env: Env, now: number): Promise<{ username: string | null;
   const st = await getState(env.DB);
   if (now - Number(st.me_checked || 0) < 10 * MINUTE) return { username: st.username || null, error: st.me_error || null };
   try {
-    const me = await graph<{ username?: string }>('GET', '/me', { fields: 'user_id,username' }, await igToken(env, now), { calls: 1 });
+    // The account itself (with a system user's token, /me would be the system user, not @ridewithbyron).
+    const me = await graph<{ username?: string }>('GET', `/${env.IG_USER_ID!.trim()}`, { fields: 'username' }, await igToken(env, now), { calls: 1 });
     await setState(env.DB, { username: me.username ?? '', me_error: '', me_checked: now });
     return { username: me.username ?? null, error: null };
   } catch (e) {
@@ -424,7 +439,7 @@ async function status(env: Env, now: number): Promise<Response> {
     connected: !me.error,
     username: me.username,
     error: me.error,
-    tokenExpires: Number(st.expires) || null,
+    tokenExpires: isFacebookToken(st.token || '') ? null : Number(st.expires) || null,
     tokenRefreshed: Number(st.token_at) || null,
     refreshError: st.refresh_error || null,
     nextCopyAt: await copyAllowedAt(env.DB, now),
