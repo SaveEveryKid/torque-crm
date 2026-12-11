@@ -95,7 +95,7 @@
     LISTING_STATE_KEY: "torqueMarketplaceListing",
     // Every unit sent to Facebook (id → when, title), so Torque CRM can mark it Listed.
     LISTED_KEY: "torqueListedUnits",
-    VERSION: "0.16.0",
+    VERSION: "0.17.0",
     // OfferUp: the same unit, photos and description on offerup.com's own posting page.
     OFFERUP: {
       // The posting form opens over OfferUp's home page (Post → Sell an item); offerup.com/post only says "update your app".
@@ -132,5 +132,13 @@
     // (the badge carries it).
     STORE_LOGO: { file: "watermarks/store-logo.png", width: 0.21, portraitWidth: 0.3, margin: 0.03 },
     ADD_STORE_LOGO: false,
+    // Instagram: the same listing, posted by Torque (Settings → Instagram). Up to 10 photos;
+    // Facebook's copies of your photos come from its image servers (fbcdn.net).
+    INSTAGRAM: {
+      MAX_PHOTOS: 10,
+      FB_PHOTO_HOST: /(^|\.)fbcdn\.net$/i,
+      // Copy all: one at a time, a short pause between listings.
+      COPY_PAUSE_MS: 3000
+    },
   };
 })();

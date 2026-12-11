@@ -16,11 +16,16 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/dealer/*", "/sms/*", "/leads/*"]
+    "run_worker_first": ["/api/*", "/dealer/*", "/sms/*", "/leads/*", "/ig/*"]
   },
   // Your customers and history. Found by name: the D1 database called "torque-crm" on your account.
-  "d1_databases": [{ "binding": "DB", "database_name": "torque-crm" }]
+  "d1_databases": [{ "binding": "DB", "database_name": "torque-crm" }],
+  // Every 5 minutes: posts the next copied listing to Instagram when the spacing allows,
+  // finishes posts on their way, deletes used photos, and refreshes the Instagram token weekly.
+  // (Cron Triggers are free on Cloudflare's free plan.)
+  "triggers": { "crons": ["*/5 * * * *"] }
   // Secrets (Settings → Variables and Secrets): APP_PASSWORD, DIALER_URL, DIALER_PASSWORD,
   // and for texting: SW_SPACE, SW_PROJECT_ID, SW_API_TOKEN, SMS_FROM.
   // For leads from RideWithByron.com: LEADS_SECRET (the same value as that site's TORQUE_SIGNING_SECRET).
+  // For Instagram (@ridewithbyron): IG_USER_ID and IG_ACCESS_TOKEN (long-lived; see the README).
 }

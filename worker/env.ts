@@ -19,6 +19,9 @@ export interface Env {
   LEADS_SECRET?: string;
   /** Your own cell number: each website lead is also texted to it, through your dialer (optional). */
   LEAD_ALERT_TO?: string;
+  /** Instagram (@ridewithbyron), through Meta's Instagram API with Instagram Login: your Instagram user ID and long-lived access token (secrets). Torque keeps a copy of the token in D1 and refreshes it every week. */
+  IG_USER_ID?: string;
+  IG_ACCESS_TOKEN?: string;
 }
 
 export const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>

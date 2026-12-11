@@ -57,6 +57,41 @@ Everything below is done in the Cloudflare dashboard (dash.cloudflare.com), on t
    Each lead goes on the customer with that phone number or email (or makes a new customer), with the unit they asked about, where they found you, and a task to call them. Nothing you've already entered on a customer is overwritten.
 6. Open **https://torque-crm.<your-subdomain>.workers.dev** (the address on the Worker's Overview page), log in, and bookmark it. On your phone, use **Add to Home Screen**.
 
+## Instagram cross-posting (one time)
+
+Once this is set up, every listing you publish on Facebook Marketplace with the extension is also posted to Instagram (@ridewithbyron): the same watermarked photos and description, plus 5 hashtags. Listings you posted earlier can be copied over from **Facebook → Marketplace → Your listings** (**Copy to Instagram** on each, or **Copy all to Instagram**). Torque posts copies one every 20 minutes at most, 15 a day, even with Facebook closed. Torque never clicks anything on Facebook: it only notices when *you* click Publish.
+
+It uses Meta's official Instagram API (with Instagram Login), which is free. You do this once:
+
+1. **Make @ridewithbyron a Business account.** In the Instagram app: **Settings → Account type and tools → Switch to professional account → Business**.
+2. **Create a Meta developer app.** On a computer, go to [developers.facebook.com](https://developers.facebook.com), log in with your Facebook account and click **My Apps → Create app**.
+   - Give it any name (e.g. *Torque Instagram*).
+   - For the use case, pick **Manage messaging & content on Instagram**, then finish creating the app.
+3. **Add Instagram with Instagram Login.** In the app's dashboard, open **Instagram → API setup with Instagram login** (under the use case you picked).
+   - Under permissions, make sure **instagram_business_basic** and **instagram_business_content_publish** are added.
+   - If Meta asks you to add the account as a tester first: **App roles → Roles → Add people → Instagram Tester**, type *ridewithbyron*, then accept the invite in the Instagram app (**Settings → Website permissions → Apps and websites → Tester invites**). The app can stay in Development mode: it only ever posts to your own account.
+4. **Generate the token.** Still on **API setup with Instagram login**, under **Generate access tokens**, click **Add account** and log in as @ridewithbyron. Then click **Generate token** next to the account.
+   - Copy the **token** it shows (a long string). This is a long-lived token: it lasts 60 days, and Torque renews it by itself every week.
+   - Copy the account's **Instagram user ID** (the number shown next to the account on the same page).
+   - Keep both private: don't paste them into chats or emails.
+5. **Add them to Cloudflare.** Open the **torque-crm** Worker → **Settings → Variables and Secrets** and add two secrets (type *Secret*):
+
+   | Name | Value |
+   |---|---|
+   | `IG_USER_ID` | The Instagram user ID from step 4 |
+   | `IG_ACCESS_TOKEN` | The token from step 4 |
+
+6. **Check it.** In Torque, open **Settings → Instagram**. It should say *Connected to Instagram as @ridewithbyron*. Update the Chrome extension when Torque asks (version 0.17.0 or newer).
+
+Good to know:
+
+- **Caption:** your Marketplace description exactly as posted, a blank line, then `#polaris`, a model tag (`#polarisranger`, `#polarisrzr`, `#polarisgeneral`, `#polarissportsman`, or `#polaris` again if none fits), `#sxs #florenceal #theshoals`. Any hashtags already in the description are left out, so there are always exactly 5. No website link and no price is ever added.
+- **Photos:** up to 10 per post. Each is fitted inside the shape Instagram allows (4:5 to 1.91:1) by adding white space, never by cropping, so your watermarks are never cut off. Every photo in a post gets the same shape.
+- **Duplicates:** a listing already on Instagram (same Facebook listing, unit or stock number) is skipped when you copy.
+- **Photos on Cloudflare:** kept in your D1 database only until they're posted. While Instagram downloads them they're at a secret, random address that stops working after 24 hours, and they're deleted once posted.
+- **If something goes wrong,** **Settings → Instagram** lists every post (posted, queued, failed) with **Retry**. If Torque can't renew the token, it warns you there; make a new token (step 4) and replace `IG_ACCESS_TOKEN` in Cloudflare.
+- Instagram allows 50 posts a day through its API; Torque checks before each post.
+
 ## Your data
 
 - Your customers, history, tasks, call log and what Claude has learned are saved in **your own Cloudflare database (D1)**.
@@ -94,7 +129,8 @@ For local secrets, create a `.dev.vars` file (it's git-ignored) with `APP_PASSWO
   - login (`/api/login`);
   - your data (`/api/data`, D1, one row per customer);
   - the dialer pass-through (`/api/dialer`), which adds the dialer password;
-  - the dealer page reader (`/dealer`).
+  - the dealer page reader (`/dealer`);
+  - Instagram cross-posting (`/api/ig`, `/ig/media`, and the 5-minute cron in `instagram.ts`; the caption, duplicate and spacing rules are in `igRules.ts`).
 
   `wrangler.jsonc` sets up the app files and the D1 database.
 - `src/core/`: the Torque modules, used as they are:

@@ -3,6 +3,7 @@ import { dialerBase, json, type Env } from './env';
 import { MAX_VALUE, PAGE, readRows, writeRows } from './store';
 import { checkSms, incomingSms, sendSms, smsSetup, smsStatus } from './sms';
 import { leadAlert, leadIntake } from './leads';
+import { igApi, igConfigured, igMedia, igTick } from './instagram';
 
 /**
  * TORQUE CRM's server (a Cloudflare Worker). /api/* and /dealer/* come here;
@@ -20,6 +21,7 @@ import { leadAlert, leadIntake } from './leads';
  *   POST   /sms/incoming|status SignalWire's texts in and delivery updates (key in the address)
  *   POST   /leads/intake        a lead from RideWithByron.com (signed with LEADS_SECRET, see leads.ts)
  *   POST   /leads/alert         a heads-up from the site, texted to your phone (same signature)
+ *   /api/ig/…, GET /ig/media/…   Instagram cross-posting (see instagram.ts); the cron runs igTick every 5 minutes
  */
 const SETUP_PASSWORD = 'Torque CRM has no password yet. Add APP_PASSWORD in Cloudflare (see the README).';
 const SETUP_DB = 'No database yet. Add the D1 database to wrangler.jsonc (see the README).';
@@ -106,6 +108,7 @@ export default {
     if (path === '/sms/status' && request.method === 'POST') return smsStatus(request, env);
     if (path === '/leads/intake') return leadIntake(request, env);
     if (path === '/leads/alert') return leadAlert(request, env);
+    if (path.startsWith('/ig/media/')) return igMedia(request, env, path);
     if (!isApi && !path.startsWith('/dealer/')) return env.ASSETS.fetch(request);
     if (path === '/api/login') return login(request, env);
     if (!env.APP_PASSWORD) return json(503, { error: SETUP_PASSWORD, setup: true });
@@ -118,11 +121,18 @@ export default {
         database: Boolean(env.DB),
         sms: await smsSetup(env, url.origin),
         webLeads: { ready: Boolean(env.LEADS_SECRET?.trim()), intakeUrl: `${url.origin}/leads/intake` },
+        instagram: igConfigured(env),
       });
+    if (path === '/api/ig' || path.startsWith('/api/ig/')) return igApi(request, env, path, url.origin);
     if (path === '/api/sms/send' && request.method === 'POST') return sendSms(request, env, url.origin);
     if (path === '/api/sms/check') return checkSms(env);
     if (path.startsWith('/api/dialer/')) return dialer(request, env, path.slice('/api/dialer'.length));
     if (path.startsWith('/dealer/')) return dealer(request, path.slice('/dealer'.length));
     return json(404, { error: 'Not found.' });
+  },
+
+  /** Every 5 minutes (wrangler.jsonc → triggers): Instagram's queue and token. */
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(igTick(env));
   },
 } satisfies ExportedHandler<Env>;

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Torque Marketplace Lister",
-  "version": "0.16.0",
-  "description": "List a Shoals Outdoor Sports unit from Torque CRM as a Facebook Marketplace draft, an OfferUp post or an eBay Motors classified ad (you review and publish), and save Facebook Marketplace chats to Torque.",
+  "version": "0.17.0",
+  "description": "List a Shoals Outdoor Sports unit from Torque CRM as a Facebook Marketplace draft, an OfferUp post or an eBay Motors classified ad (you review and publish), post it to Instagram too when you publish on Facebook, and save Facebook Marketplace chats to Torque.",
   "permissions": [
     "storage",
     "unlimitedStorage",
@@ -15,7 +15,8 @@
     "https://www.offerup.com/*",
     "https://cdpcdn.dx1app.com/*",
     "https://*.dx1app.com/*",
-    "https://www.ebay.com/*"
+    "https://www.ebay.com/*",
+    "https://*.fbcdn.net/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -80,6 +81,15 @@
       ],
       "js": [
         "content/fb-chat.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.facebook.com/*"
+      ],
+      "js": [
+        "content/fb-selling.js"
       ],
       "run_at": "document_idle"
     }

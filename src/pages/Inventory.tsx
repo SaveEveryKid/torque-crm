@@ -9,6 +9,7 @@ import { kv } from '../core/storage/kv';
 import { fullName, logActivity, updateCustomer, useCustomers, useSettings, saveSettings } from '../crm/store';
 import type { VehicleRef } from '../crm/types';
 import { copy, Empty, go, Icon, Modal, when } from '../ui/kit';
+import { InstagramLine } from '../ui/InstagramSetup';
 
 /** Search state + results, shared by the Inventory page and the picker. */
 /** The site's store field (DX1): "Shoals Outdoor Sports - Florence". */
@@ -410,6 +411,7 @@ function UnitDetails({ u, onClose, onList, onOfferUp, onEbay, onEdit }: { u: Uni
           </>
         )}
       </div>
+      <InstagramLine unit={u} />
       <div className="row">
         <button className="btn primary" disabled={!u.photos.length && !custom} onClick={onList} title="Fill a Facebook Marketplace draft with this unit and your watermarked photos">
           <Icon name="upload" size={15} /> {listed ? 'List again' : 'List on Marketplace'}

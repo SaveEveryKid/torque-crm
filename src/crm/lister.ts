@@ -209,8 +209,8 @@ export async function rememberPayment(id: string, payment: number): Promise<void
   if (m[id] !== payment) await kv.set({ marketplacePayments: { ...m, [id]: payment } });
 }
 
-/** The oldest Torque Marketplace Lister that does everything this CRM asks (description as written, Year and Florence picked for you). */
-export const MIN_EXTENSION = '0.16.0';
+/** The oldest Torque Marketplace Lister that does everything this CRM asks (description as written, Year and Florence picked for you; 0.17.0 also posts to Instagram when you publish). */
+export const MIN_EXTENSION = '0.17.0';
 
 /** Is version a older than b ("0.8.0" < "0.9.0" < "0.10.0")? */
 export function olderThan(a: string | undefined, b: string): boolean {
