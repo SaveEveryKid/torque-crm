@@ -5,6 +5,7 @@ import { useDialer } from './crm/dialer';
 import { unreadCount, useSms, useTextInbox, type SmsRow } from './crm/sms';
 import { customerForLead, useWebLeadInbox, type WebLead } from './crm/webLeads';
 import { useChatBridge } from './crm/chatLeads';
+import { useInstagramBridge } from './crm/instagram';
 import { Texts } from './pages/Texts';
 import { Bootcamp } from './pages/Bootcamp';
 import { CustomerForm } from './ui/CustomerForm';
@@ -51,6 +52,8 @@ export function App() {
   const [leadToast, setLeadToast] = useState<WebLead[]>([]);
   // Facebook Marketplace chats saved from the extension's Save to Torque button.
   useChatBridge();
+  // Instagram: listings from the extension (published on Facebook, or copied from Your listings).
+  useInstagramBridge();
   useWebLeadInbox((leads) => {
     setLeadToast(leads);
     if (document.visibilityState !== 'visible' && 'Notification' in window && Notification.permission === 'granted')

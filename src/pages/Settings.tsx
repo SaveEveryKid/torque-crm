@@ -8,6 +8,7 @@ import { saveSettings, useSettings, useStoredKey } from '../crm/store';
 import type { Settings } from '../crm/types';
 import { openCompose } from '../crm/email';
 import { copy, Icon } from '../ui/kit';
+import { InstagramSetup } from '../ui/InstagramSetup';
 
 export function SettingsPage() {
   const settings = useSettings();
@@ -23,6 +24,7 @@ export function SettingsPage() {
       <EmailSetup s={settings} />
       <DialerSetup s={settings} />
       <Texting />
+      <InstagramSetup />
       <Learning s={settings} />
       <Backup />
       <Account />

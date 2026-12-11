@@ -12,7 +12,8 @@ var marksPromise = null;
  * hands a unit over through content/crm-bridge.js; this opens Facebook's
  * vehicle form, and content/facebook.js fills it and uploads the photos,
  * each with the three watermarks drawn on. Nothing is ever published: you
- * review it on Facebook and click Publish yourself.
+ * review it on Facebook and click Publish yourself. When you do, the same
+ * listing goes to Instagram through Torque (see INSTAGRAM below).
  */
 
 function arrayBufferToBase64(buffer) {
@@ -225,12 +226,13 @@ async function torqueTab() {
   return { tab: await chrome.tabs.create({ url: C.CRM_ORIGINS[0] + "/#/today", active: false }), opened: true };
 }
 
-async function saveChatInTorque(lead) {
+/** Hands a request to the Torque tab's bridge (content/crm-bridge.js) and waits for its answer. */
+async function askTorque(message) {
   var found = await torqueTab();
-  // A tab that's just opening needs a moment before its bridge (content/crm-bridge.js) answers.
+  // A tab that's just opening needs a moment before its bridge answers.
   for (var i = 0; i < 40; i += 1) {
     try {
-      var r = await chrome.tabs.sendMessage(found.tab.id, { type: "TORQUE_SAVE_CHAT", lead: lead });
+      var r = await chrome.tabs.sendMessage(found.tab.id, message);
       if (r && r.needsLogin) await chrome.tabs.update(found.tab.id, { active: true });
       return Object.assign({ crm: new URL(found.tab.url || found.tab.pendingUrl || C.CRM_ORIGINS[0]).origin }, r || { ok: false, error: "No answer from Torque." });
     } catch (e) {
@@ -238,6 +240,166 @@ async function saveChatInTorque(lead) {
     }
   }
   return { ok: false, error: "Couldn't reach Torque. Open Torque in a tab, then try again." };
+}
+
+function saveChatInTorque(lead) {
+  return askTorque({ type: "TORQUE_SAVE_CHAT", lead: lead });
+}
+
+/*
+ * INSTAGRAM. When a Facebook draft is filled, its watermarked photos (the
+ * first 10) and description are held here until you click Publish on
+ * Facebook (content/facebook.js watches for that click; it never clicks
+ * anything), or for 2 hours. Then they go to Torque, which posts them to
+ * Instagram. Listings you've already posted are read from their Facebook
+ * page (content/fb-selling.js asks) and queued in Torque the same way.
+ */
+var IG_HOLD_KEY = "torqueInstagramHold";
+var IG_HOLD_MS = 2 * 60 * 60 * 1000;
+
+async function holdForInstagram(state, description) {
+  var photos = [];
+  for (var i = 0; i < state.unit.photos.length && photos.length < C.INSTAGRAM.MAX_PHOTOS; i += 1) {
+    var p = await stampedPhoto(state, i).catch(function () { return null; });
+    if (p && !p.skipped) photos.push({ base64: p.base64, mime: p.mime });
+  }
+  if (!photos.length) return;
+  var unit = state.unit;
+  await chrome.storage.local.set({
+    [IG_HOLD_KEY]: {
+      runId: state.runId,
+      expiresAt: Date.now() + IG_HOLD_MS,
+      title: unit.title,
+      unitId: unit.id,
+      stock: unit.stock,
+      description: description || unit.description || C.describe(unit.payment, unit.accessories),
+      photos: photos
+    }
+  });
+}
+
+async function getHold() {
+  var r = await chrome.storage.local.get(IG_HOLD_KEY);
+  var hold = r[IG_HOLD_KEY];
+  if (hold && hold.expiresAt < Date.now()) {
+    await chrome.storage.local.remove(IG_HOLD_KEY);
+    return null;
+  }
+  return hold || null;
+}
+
+async function postPublishedToInstagram(description) {
+  var hold = await getHold();
+  if (!hold) return { ok: false, error: "Not posted to Instagram: its photos are only kept for 2 hours after the draft is filled. Use Copy to Instagram on Your listings instead." };
+  // Once only, even if Publish is clicked twice.
+  await chrome.storage.local.remove(IG_HOLD_KEY);
+  var text = typeof description === "string" && description.trim() ? description.slice(0, 9000) : hold.description;
+  return askTorque({
+    type: "TORQUE_IG",
+    kind: "IG_POST",
+    payload: { listing: { source: "publish", title: hold.title, description: text, unitId: hold.unitId, stock: hold.stock, photos: hold.photos } }
+  });
+}
+
+/** Waits for a tab to finish loading. */
+function tabLoaded(tabId, ms) {
+  return new Promise(function (resolve) {
+    var done = false;
+    var finish = function () {
+      if (done) return;
+      done = true;
+      chrome.tabs.onUpdated.removeListener(on);
+      resolve();
+    };
+    var on = function (id, info) { if (id === tabId && info.status === "complete") finish(); };
+    chrome.tabs.onUpdated.addListener(on);
+    chrome.tabs.get(tabId).then(function (t) { if (t.status === "complete") finish(); }).catch(finish);
+    setTimeout(finish, ms);
+  });
+}
+
+/**
+ * Runs inside a Marketplace listing's page (chrome.scripting): its title,
+ * full description and every photo, from the data Facebook puts in the page
+ * (with what's on screen as a fallback). Must not use anything outside itself.
+ */
+async function readListingInPage(id) {
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var found = { title: "", description: "", photos: [] };
+  var walk = function (node, depth) {
+    if (!node || typeof node !== "object" || depth > 60) return;
+    if (Array.isArray(node)) { for (var i = 0; i < node.length; i += 1) walk(node[i], depth + 1); return; }
+    if (String(node.id) === id || node.listing_id === id) {
+      if (typeof node.marketplace_listing_title === "string" && !found.title) found.title = node.marketplace_listing_title;
+      var d = (node.redacted_description && node.redacted_description.text) || (node.description && typeof node.description.text === "string" && node.description.text);
+      if (typeof d === "string" && d.length > found.description.length) found.description = d;
+      if (Array.isArray(node.listing_photos) && node.listing_photos.length > found.photos.length) {
+        found.photos = node.listing_photos.map(function (p) { return p && p.image && p.image.uri; }).filter(Boolean);
+      }
+    }
+    for (var k in node) if (Object.prototype.hasOwnProperty.call(node, k)) walk(node[k], depth + 1);
+  };
+  for (var attempt = 0; attempt < 30; attempt += 1) {
+    var scripts = document.querySelectorAll('script[type="application/json"]');
+    for (var s = 0; s < scripts.length; s += 1) {
+      var text = scripts[s].textContent || "";
+      if (text.indexOf(id) === -1 || (text.indexOf("marketplace_listing_title") === -1 && text.indexOf("listing_photos") === -1)) continue;
+      try { walk(JSON.parse(text), 0); } catch (e) { /* not JSON we can read */ }
+    }
+    if (found.title && found.photos.length) return { title: found.title, description: found.description, photos: found.photos, from: "data" };
+    await sleep(500);
+  }
+  // What's on screen (the description may be cut short behind "See more").
+  var h1 = document.querySelector('h1');
+  var imgs = Array.prototype.slice.call(document.querySelectorAll('img[alt^="Product photo of"], img[alt*="photo of"]'));
+  var seen = {};
+  var photos = imgs.map(function (i) { return i.currentSrc || i.src; }).filter(function (u) { if (!u || seen[u]) return false; seen[u] = true; return true; });
+  var description = "";
+  var labels = Array.prototype.slice.call(document.querySelectorAll("span, h2"));
+  for (var j = 0; j < labels.length; j += 1) {
+    if (/^(Seller's description|Description)$/i.test((labels[j].textContent || "").trim())) {
+      var box = labels[j].closest("div");
+      var next = box && box.parentElement && box.parentElement.nextElementSibling;
+      if (next && next.innerText) { description = next.innerText.replace(/\s*See (more|less)\s*$/i, "").trim(); break; }
+    }
+  }
+  return { title: found.title || (h1 ? h1.innerText.trim() : ""), description: found.description || description, photos: found.photos.length ? found.photos : photos, from: "page" };
+}
+
+/** A listing you've posted, read from its page (opened in a background tab, then closed). */
+async function readListing(id) {
+  var tab = await chrome.tabs.create({ url: "https://www.facebook.com/marketplace/item/" + id + "/", active: false });
+  try {
+    await tabLoaded(tab.id, 30000);
+    var out = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readListingInPage, args: [id] });
+    return out && out[0] && out[0].result;
+  } finally {
+    chrome.tabs.remove(tab.id).catch(function () {});
+  }
+}
+
+/** Facebook's own copies of the photos (already watermarked when you listed it: not stamped again). */
+async function downloadFacebookPhoto(url) {
+  var u = new URL(url);
+  if (u.protocol !== "https:" || !C.INSTAGRAM.FB_PHOTO_HOST.test(u.hostname)) throw new Error("A photo isn't from Facebook's image servers: " + u.hostname);
+  var res = await fetch(url, { credentials: "omit", cache: "no-store" });
+  if (!res.ok) throw new Error("A photo couldn't be downloaded (" + res.status + ").");
+  var type = res.headers.get("content-type") || "image/jpeg";
+  return { base64: arrayBufferToBase64(await res.arrayBuffer()), mime: type.split(";")[0] };
+}
+
+async function copyToInstagram(id) {
+  var listing = await readListing(id);
+  if (!listing || !listing.title) throw new Error("Couldn't read listing " + id + " (is it still up?).");
+  if (!listing.photos || !listing.photos.length) throw new Error("Couldn't find the photos on listing " + id + ".");
+  var photos = [];
+  for (var i = 0; i < listing.photos.length && photos.length < C.INSTAGRAM.MAX_PHOTOS; i += 1) photos.push(await downloadFacebookPhoto(listing.photos[i]));
+  var r = await askTorque({
+    type: "TORQUE_IG",
+    kind: "IG_QUEUE",
+    payload: { listing: { source: "copy", title: listing.title.slice(0, 200), description: String(listing.description || "").slice(0, 9000), fbListingId: id, photos: photos } }
+  });
+  return Object.assign(r, { title: listing.title, from: listing.from });
 }
 
 chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
@@ -323,6 +485,24 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
         return sendResponse(await saveChatInTorque(validChat(message.lead)));
       }
 
+      // Instagram (only from Facebook's own pages).
+      if (message.type === "IG_HOLD" || message.type === "IG_PUBLISHED" || message.type === "IG_CHECK" || message.type === "IG_COPY") {
+        var fbHost = sender.url ? new URL(sender.url).hostname : "";
+        if (fbHost !== "www.facebook.com") throw new Error("Only from Facebook.");
+        if (message.type === "IG_HOLD") {
+          var held = await getHold();
+          return sendResponse({ ok: true, held: Boolean(held), title: held ? held.title : null });
+        }
+        if (message.type === "IG_PUBLISHED") return sendResponse(await postPublishedToInstagram(message.description));
+        if (message.type === "IG_CHECK") {
+          var ids = (Array.isArray(message.ids) ? message.ids : []).map(function (x) { return String(x).replace(/\D/g, ""); }).filter(Boolean).slice(0, 500);
+          return sendResponse(await askTorque({ type: "TORQUE_IG", kind: "IG_CHECK", payload: { fbListingIds: ids } }));
+        }
+        var listingId = String(message.id || "").replace(/\D/g, "");
+        if (!listingId) throw new Error("No listing.");
+        return sendResponse(await copyToInstagram(listingId));
+      }
+
       // From the Facebook tab (content/facebook.js), the OfferUp tab (content/offerup.js) or the eBay tab (content/ebay.js).
       if (message.type === "GET_LISTING_STATE") return sendResponse({ ok: true, state: await getState() });
 
@@ -333,6 +513,9 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
       }
 
       if (message.type === "LISTING_COMPLETE") {
+        var finished = await getState();
+        // Facebook drafts: keep the photos and description for Instagram until you click Publish (2 hours at most).
+        if (finished && (finished.target || "facebook") === "facebook") await holdForInstagram(finished, message.description).catch(function () {});
         await storage().remove(C.LISTING_STATE_KEY);
         await clearUploads();
         photoCache.clear();

@@ -95,7 +95,9 @@
       }
       if (!files.length) throw new Error("Every photo has the store's branded frame, so none were used. Pick a Florence unit or add photos by hand.");
       await form.uploadFiles(files);
-      await send({ type: "LISTING_COMPLETE" });
+      var described = form.findControl(["Description", "Describe your item"]);
+      await send({ type: "LISTING_COMPLETE", description: described && typeof described.value === "string" ? described.value : "" });
+      watchForPublish();
       var missed = results.filter(function (r) { return r.skipped; }).map(function (r) { return r.field; });
       var loc = results.find(function (r) { return r.field === "Location"; });
       setStatus(
@@ -103,7 +105,7 @@
           (framed ? " Left out " + framed + " photo" + (framed === 1 ? "" : "s") + " with the store's branded frame." : "") +
           (missed.length ? " Fill in by hand: " + missed.join(", ") + "." : "") +
           (loc && loc.picked === false ? " Pick Florence, Alabama in the location list." : "") +
-          " Check everything, then click Next / Publish yourself."
+          " Check everything, then click Next / Publish yourself. When you publish, it's also posted to Instagram."
       );
     } catch (error) {
       setStatus(error && error.message ? error.message : "Stopped.", true);
@@ -111,6 +113,87 @@
     }
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run, { once: true });
-  else run();
+  /*
+   * INSTAGRAM: when you click Facebook's Publish button for this draft, the
+   * same listing goes to Instagram. This only watches for your click; it
+   * never clicks anything. The description is the one in the form when you
+   * publish (with any changes you made).
+   */
+  var watching = false;
+  var latestDescription = "";
+
+  function readDescription() {
+    var box = form.findControl(["Description", "Describe your item"]);
+    if (box && typeof box.value === "string" && box.value.trim()) latestDescription = box.value;
+  }
+
+  function isPublishButton(el) {
+    var button = el && el.closest ? el.closest('[role="button"], button') : null;
+    if (!button || button.closest("#torque-lister-status")) return null;
+    var label = (button.getAttribute("aria-label") || button.innerText || "").trim();
+    return /^publish$/i.test(label) ? button : null;
+  }
+
+  function publishButtonShowing() {
+    return Array.prototype.some.call(document.querySelectorAll('[role="button"], button'), function (b) {
+      var label = (b.getAttribute("aria-label") || b.innerText || "").trim();
+      return /^publish$/i.test(label) && b.getClientRects().length > 0;
+    });
+  }
+
+  /** After the click: published once Facebook leaves its form (or the Publish button goes), within 25 seconds. */
+  async function published(button) {
+    var until = Date.now() + 25000;
+    while (Date.now() < until) {
+      await utils.sleep(500);
+      if (!/\/marketplace\/(?:create|sell)/i.test(location.pathname)) return true;
+      if (!document.contains(button) && !publishButtonShowing()) return true;
+    }
+    return false;
+  }
+
+  async function onClick(event) {
+    var button = isPublishButton(event.target);
+    if (!button || !watching) return;
+    readDescription();
+    watching = false;
+    if (!(await published(button))) {
+      watching = true;
+      setStatus("Facebook didn't finish publishing, so nothing went to Instagram yet. It will when your listing publishes.", true);
+      return;
+    }
+    setStatus("published. Posting to Instagram too…");
+    var r = await send({ type: "IG_PUBLISHED", description: latestDescription });
+    if (r.ok && r.result && r.result.post) {
+      var post = r.result.post;
+      if (post.status === "published") setStatus("Also posted to Instagram ✓");
+      else if (post.status === "failed") setStatus("Instagram didn't take it: " + (post.error || "unknown error") + " Retry in Torque → Settings → Instagram.", true);
+      else setStatus("Sent to Instagram. It's still processing; Torque finishes it on its own (Settings → Instagram).");
+    } else {
+      setStatus("Not posted to Instagram: " + (r.error || "Torque didn't answer.") + " Retry in Torque → Settings → Instagram.", true);
+    }
+  }
+
+  function watchForPublish() {
+    if (watching) return;
+    watching = true;
+    readDescription();
+    // Keep the description as you edit it (Facebook removes the box on its last step).
+    document.addEventListener("input", function () { if (watching) readDescription(); }, true);
+    setInterval(function () { if (watching) readDescription(); }, 2000);
+    document.addEventListener("click", function (e) { onClick(e); }, true);
+    document.addEventListener("keydown", function (e) { if (e.key === "Enter") onClick(e); }, true);
+  }
+
+  async function start() {
+    await run();
+    // The page was reloaded after the draft was filled: still watch for Publish while the photos are held.
+    if (!watching && /\/marketplace\/(?:create|sell)/i.test(location.pathname)) {
+      var hold = await send({ type: "IG_HOLD" });
+      if (hold.ok && hold.held) watchForPublish();
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+  else start();
 })();
