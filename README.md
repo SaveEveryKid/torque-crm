@@ -91,6 +91,7 @@ Good to know:
 - **Photos on Cloudflare:** kept in your D1 database only until they're posted. While Instagram downloads them they're at a secret, random address that stops working after 24 hours, and they're deleted once posted.
 - **If something goes wrong,** **Settings → Instagram** lists every post (posted, queued, failed) with **Retry**. If Torque can't renew the token, it warns you there; make a new token (step 4) and replace `IG_ACCESS_TOKEN` in Cloudflare.
 - Instagram allows 50 posts a day through its API; Torque checks before each post.
+- **A Facebook-style token works too.** If your token starts with `EAA` (a system user's token from your business portfolio, or one from Facebook Login), Torque uses `graph.facebook.com` instead, with the same Instagram user ID. It doesn't try to refresh that kind of token or warn that it runs out.
 
 ## Your data
 
