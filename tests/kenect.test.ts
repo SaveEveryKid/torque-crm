@@ -11,6 +11,7 @@ describe('Kenect pipeline: past buyers, light check-in texts', () => {
   it('customers without a pipeline are on Email; Kenect ones say so', () => {
     expect(pipelineOf(blankCustomer({ firstName: 'Pat' }))).toBe('email');
     expect(pipelineOf({ pipeline: 'kenect' })).toBe('kenect');
+    expect(pipelineOf({ pipeline: 'farmers' })).toBe('farmers');
   });
 
   it('three light texts: the check-in, a nudge a month later, then every 3 months', () => {

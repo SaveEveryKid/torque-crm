@@ -11,6 +11,7 @@ import { Icon, Modal } from './kit';
  * happen, then import. Nothing is saved until you press Import.
  * pipeline "kenect": past buyers from Kenect. They go on the Kenect pipeline
  * with a few light check-in texts, spread out a set number per work day.
+ * pipeline "farmers": farm contact lists. They go on the Farmers pipeline.
  */
 export function ImportCustomers({
   existing,
@@ -24,6 +25,7 @@ export function ImportCustomers({
   pipeline?: Pipeline;
 }) {
   const kenect = pipeline === 'kenect';
+  const farmers = pipeline === 'farmers';
   const [perDay, setPerDay] = useState(15);
   const [file, setFile] = useState<{ name: string; text: string; sheet: Sheet } | null>(null);
   const [mapping, setMapping] = useState<Field[]>([]);
@@ -43,7 +45,7 @@ export function ImportCustomers({
     if ('error' in sheet) return setError(sheet.error);
     setFile({ name: f.name, text, sheet });
     setMapping(guessMapping(sheet.headers));
-    setSource(kenect ? 'Kenect' : `Import: ${f.name.replace(/\.csv$/i, '')}`);
+    setSource(kenect ? 'Kenect' : farmers ? `Farmers: ${f.name.replace(/\.csv$/i, '')}` : `Import: ${f.name.replace(/\.csv$/i, '')}`);
   };
 
   const torque = useMemo(() => (file ? readTorqueData(file.text) : new Map()), [file]);
@@ -68,7 +70,7 @@ export function ImportCustomers({
         texting = can.length;
         add = add.map((c) => ({ ...c, firstName: properName(c.firstName), lastName: properName(c.lastName), pipeline: 'kenect' as const, tasks: startOf.has(c.id) ? [...c.tasks, ...kenectTasks(startOf.get(c.id)!)] : c.tasks }));
       }
-      if (pipeline === 'sports') add = add.map((c) => ({ ...c, pipeline: 'sports' as const }));
+      if (pipeline === 'sports' || pipeline === 'farmers') add = add.map((c) => ({ ...c, pipeline }));
       await importCustomers(add, plan.update);
       const n = plan.add.length;
       onDone(
@@ -101,7 +103,7 @@ export function ImportCustomers({
   return (
     <Modal
       wide
-      title={kenect ? 'Import Kenect customers (past buyers)' : 'Import customers'}
+      title={kenect ? 'Import Kenect customers (past buyers)' : farmers ? 'Import farmer contacts' : 'Import customers'}
       onClose={onClose}
       foot={
         <>

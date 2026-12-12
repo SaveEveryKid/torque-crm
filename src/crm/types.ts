@@ -35,15 +35,17 @@ export function normalizeStage(s: string | undefined | null): Stage {
 /**
  * Which follow-up track a customer is on. Email: the commercial email outreach.
  * Kenect: past buyers from Kenect, re-engaged with a few light check-in texts.
+ * Sports orgs / Farmers: prospect lists kept on their own boards, worked like email outreach.
  * Both use the same stages and move the same way; the Pipeline page shows one at a time.
  */
-export type Pipeline = 'email' | 'kenect' | 'sports';
+export type Pipeline = 'email' | 'kenect' | 'sports' | 'farmers';
 export const PIPELINES: { id: Pipeline; label: string }[] = [
   { id: 'email', label: 'Email outreach' },
   { id: 'kenect', label: 'Kenect' },
   { id: 'sports', label: 'Sports orgs' },
+  { id: 'farmers', label: 'Farmers' },
 ];
-export const pipelineOf = (c: { pipeline?: Pipeline | null }): Pipeline => (c.pipeline === 'kenect' || c.pipeline === 'sports' ? c.pipeline : 'email');
+export const pipelineOf = (c: { pipeline?: Pipeline | null }): Pipeline => (c.pipeline === 'kenect' || c.pipeline === 'sports' || c.pipeline === 'farmers' ? c.pipeline : 'email');
 
 /** A unit from the dealer's inventory, attached to a customer. */
 export interface VehicleRef {
