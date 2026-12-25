@@ -26,6 +26,8 @@ export interface SearchParams {
 }
 
 export const HOME_STORE = 'Singing River Toyota';
+/** On the site, but not Byron's to sell: Steve Rayman Chevrolet. Left out everywhere (list, search, finder, lister). */
+export const isMine = (u: Pick<Unit, 'location'>) => !/steve rayman/i.test(u.location ?? '');
 const last = Number.MAX_SAFE_INTEGER;
 const milesOf = (u: Unit) => Number((u.usage ?? '').replace(/\D/g, '')) || 0;
 export const SORTS: { indexName: string; label: string; by: (a: Unit, b: Unit) => number }[] = [
@@ -118,7 +120,7 @@ async function loadEverything(): Promise<Unit[]> {
   const found = new Map<string, Unit>();
   for (const p of [first, ...rest]) for (const l of p.data!.listings!) {
     const u = readUnit(l);
-    found.set(u.id, u);
+    if (isMine(u)) found.set(u.id, u);
   }
   return [...found.values()];
 }

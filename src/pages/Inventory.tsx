@@ -90,12 +90,12 @@ function useInventory() {
 
   const controls = (
     <div className="filters">
-      <div className="search" style={{ maxWidth: 320 }}>
+      <div className="search" style={{ minWidth: 220, maxWidth: 320 }}>
         <Icon name="search" size={16} />
         <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Search make, model, stock #…" />
       </div>
       {res &&
-        usefulFacets(res.facets, filters).map((f) =>
+        usefulFacets(res.facets, { ...filters, [LOCATION_FACET]: settings.inventoryLocation }).map((f) =>
           f.name === LOCATION_FACET ? (
             // Remembered (Settings): the store you list from.
             <select
