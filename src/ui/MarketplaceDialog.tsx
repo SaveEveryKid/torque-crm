@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { loadPhotos, money, type Unit } from '../crm/inventory';
+import { useState } from 'react';
+import { money, type Unit } from '../crm/inventory';
 import { listingText, listOnEbay, listOnMarketplace, listOnOfferUp, MIN_EXTENSION, MIN_EXTENSION_EBAY, MIN_EXTENSION_OFFERUP, olderThan, toListing, useLister, useListed } from '../crm/lister';
 import { prepareOwnPhoto } from '../crm/ownPhotos';
 import { saveSettings, useSettings } from '../crm/store';
@@ -23,14 +23,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const settings = useSettings();
-  // The website's photos: every one on the vehicle's page (the list only has the first).
-  const [fromSite, setFromSite] = useState<string[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    void loadPhotos(u).then((p) => live && setFromSite(p));
-    return () => void (live = false);
-  }, [u]);
-  const dealerPhotos = fromSite ?? u.photos;
+  const dealerPhotos = u.photos;
   // Your own photos (resized for Facebook), after the dealer's. They always
   // make the cut: when there are more than Facebook takes, dealer photos give way.
   const [own, setOwn] = useState<string[]>([]);
@@ -87,7 +80,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
             {sent ? 'Close' : 'Cancel'}
           </button>
           {lister && !sent && (
-            <button className="btn primary" disabled={busy || !chosen.length || !description.trim() || !fromSite || outdated} onClick={() => void go()}>
+            <button className="btn primary" disabled={busy || !chosen.length || !description.trim() || outdated} onClick={() => void go()}>
               <Icon name="external" size={16} /> {busy ? `Opening ${where}…` : `List on ${where} (${chosen.length} photo${chosen.length === 1 ? '' : 's'})`}
             </button>
           )}
@@ -97,6 +90,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
       <div className="stack mp">
         {lister === false && <InstallSteps />}
         {outdated && <InstallSteps update={lister.version} needs={needs} />}
+        {u.pending && <p className="notice small">The website has this one marked sale pending.</p>}
         {listed && <p className="notice small">You sent this unit to {offerup ? 'OfferUp' : ebay ? 'eBay' : 'Marketplace'} {when(listed.at)}.</p>}
 
         <dl className="facts">

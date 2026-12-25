@@ -1,28 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import { readUnit, usefulFacets, type Hit } from '../src/crm/inventory';
+import { bodyOf, findUnits, readUnit, usefulFacets } from '../src/crm/inventory';
 
 const VIN = '3GNAXHEV0NS171390';
-export const equinox = {
-  objectID: 'x1', year: 2022, make: 'Chevrolet', model: 'Equinox', trim: 'LS', type: 'Used', body: 'SUVs', price: 14391, msrp: 15261, stock: 'NS171390', vin: VIN,
-  ext_color: 'Silver Ice Metallic', int_color: 'Black', fueltype: 'Gasoline Fuel', miles: 98000, Location: 'Singing River Toyota',
-  thumbnail: `https://vehicle-images.carscommerce.inc/1680-1/${VIN}/thumbnails/large/8c51.webp`,
-  link: `https://www.singingrivertoyota.com/inventory/used-2022-chevrolet-equinox-ls-fwd-4d-sport-utility-${VIN.toLowerCase()}/`,
-} as unknown as Hit;
+const equinox = {
+  vin: VIN, stock: 'NS171390', type: 'Used', year: 2022, make: 'Chevrolet', model: 'Equinox', trim: ' LS', mileage: 95897, status: 'publish', date_in_stock: '2026-11-16T00:00:00.000Z',
+  vdp_url: 'https://www.singingrivertoyota.com/inventory/x/', body_details: { type: 'SUVs' }, styles: { exterior_color: 'Silver Ice Metallic', interior_color: 'Medium Ash Gray' },
+  mechanical: { fuel_type: 'Gasoline Fuel', transmission: '6-Speed Automatic', drivetrain: 'FWD' }, pricing: { our_price: 14391, price: 14391, msrp: 15261 },
+  dealer: { location: 'Singing River Toyota' }, media: { images: ['https://vehicle-images.carscommerce.inc/a/1.webp', 'https://vehicle-images.carscommerce.inc/a/2.webp', 'https://vehicle-images.carscommerce.inc/a/1.webp'] },
+};
 
 describe('a Singing River Toyota vehicle', () => {
   it('reads the vehicle, with the advertised price and retail next to it', () => {
-    expect(readUnit(equinox)).toMatchObject({ title: '2022 Chevrolet Equinox LS', year: '2022', make: 'Chevrolet', model: 'Equinox LS', condition: 'Used', type: 'SUVs', price: 14391, msrp: 15261, stock: 'NS171390', vin: VIN, usage: '98,000 mi', location: 'Singing River Toyota' });
+    expect(readUnit(equinox)).toMatchObject({ id: VIN, title: '2022 Chevrolet Equinox LS', year: '2022', model: 'Equinox LS', condition: 'Used', type: 'SUV', price: 14391, msrp: 15261, stock: 'NS171390', usage: '95,897 mi', color: 'Silver Ice Metallic', pending: false });
+    expect(readUnit(equinox).photos).toHaveLength(2);
   });
-  it('uses the full-size photo; the "no photo" picture is not a photo', () => {
-    expect(readUnit(equinox).image).toBe(`https://vehicle-images.carscommerce.inc/1680-1/${VIN}/8c51.webp`);
-    expect(readUnit({ ...equinox, thumbnail: 'https://www.singingrivertoyota.com/wp-content/plugins/x/img/notfound.jpg' } as Hit).photos).toEqual([]);
+  it('no price on the site: call for price, never retail; missing parts are fine', () => {
+    expect(readUnit({ ...equinox, pricing: { our_price: 0, price: 0, msrp: 15261 } })).toMatchObject({ price: null, msrp: null });
+    expect(readUnit({ vin: 'x' })).toMatchObject({ title: 'Vehicle', photos: [], image: null, price: null });
+    expect(readUnit({ ...equinox, status: 'pend-sale' }).pending).toBe(true);
   });
-  it('a price that says "Call" falls back to MSRP, or none', () => {
-    expect(readUnit({ ...equinox, price: 'Please call' } as Hit).price).toBe(15261);
-    expect(readUnit({ ...equinox, price: '', msrp: 0 } as Hit).price).toBeNull();
+  it('one plain body type, even when the site puts the trim there', () => {
+    expect([['LIMITED CREWMAX 5.5', 'Tundra'], ['XLE', 'RAV4'], ['Trucks', 'F-150'], ['LE', 'Camry'], ['Vans', 'Sienna'], ['Vans', 'Transit-250'], ['5DR PREMIUM PLUS', 'GR Corolla']].map(([b, m]) => bodyOf(b, m))).toEqual(['Truck', 'SUV', 'Truck', 'Car', 'Minivan', 'Van', 'Car']);
   });
-  it('filters: new/used, make, model, body and year', () => {
-    expect(usefulFacets({ type: { New: 200, Used: 300 }, make: { Toyota: 9, Kia: 2 }, year: { '2021': 1, '2026': 4 }, ext_color: { Red: 1, Blue: 2 } }).map((f) => [f.name, f.label])).toEqual([['type', 'New / used'], ['make', 'Make'], ['year', 'Year']]);
+});
+
+describe('searching the inventory', () => {
+  const lot = [
+    readUnit(equinox),
+    readUnit({ ...equinox, vin: 'b', stock: 'T2', type: 'New', year: 2027, make: 'Toyota', model: 'Tacoma', trim: 'SR5', body_details: { type: '4X4 DOUBLE CAB' }, pricing: { our_price: 38000 }, mileage: 3, date_in_stock: '2026-12-20' }),
+    readUnit({ ...equinox, vin: 'c', stock: 'H3', year: 2020, make: 'Honda', model: 'Civic', trim: 'LX', body_details: { type: 'Cars' }, pricing: { our_price: 0 }, mileage: 88000, date_in_stock: '2026-12-01' }),
+  ];
+  const find = (p = {}) => findUnits(lot, { query: '', page: 0, index: '', filters: {}, ...p });
+  it('finds by words, stock number or VIN; filters; sorts with no-price last', () => {
+    expect(find({ query: 'tacoma new' }).units.map((u) => u.id)).toEqual(['b']);
+    expect(find({ query: 'ns171390' }).nbHits).toBe(1);
+    expect(find({ filters: { condition: 'Used', make: 'Honda' } }).units.map((u) => u.id)).toEqual(['c']);
+    expect(find().units.map((u) => u.id)).toEqual(['b', 'c', VIN]);
+    expect(find({ index: 'low' }).units.map((u) => u.id)).toEqual([VIN, 'b', 'c']);
+    expect(find({ perPage: 2, page: 1 })).toMatchObject({ nbHits: 3, nbPages: 2, page: 1 });
+  });
+  it('offers the filters with a choice, and keeps one you picked so you can undo it', () => {
+    expect(usefulFacets(find().facets).map((f) => f.label)).toEqual(['New / used', 'Make', 'Body', 'Year']);
+    const filters = { make: 'Honda' };
+    expect(usefulFacets(find({ filters }).facets, filters).map((f) => f.name)).toEqual(['make']);
   });
 });
 
@@ -44,22 +64,22 @@ describe('Refresh: what changed on the website', async () => {
 
 describe('Inventory: only units not on Facebook yet', async () => {
   const { onFacebook, onSites } = await import('../src/crm/inventory');
-  const all = { hits: Array.from({ length: 30 }, (_, i) => ({ objectID: `u${i}` })), nbHits: 30, page: 0, nbPages: 1, facets: {} };
+  const all = { units: Array.from({ length: 30 }, (_, i) => ({ id: `u${i}` })) as never[], nbHits: 30, page: 0, nbPages: 1, facets: {} };
   const listed = { u0: { at: 'x' }, u5: { at: 'x' }, u29: { at: 'x' } };
   it('leaves out the listed ones and pages the rest', () => {
     const p0 = onFacebook(all, listed, 'not', 0);
     expect(p0.nbHits).toBe(27);
     expect(p0.nbPages).toBe(2);
-    expect(p0.hits.map((h) => h.objectID)).not.toContain('u0');
-    expect(onFacebook(all, listed, 'not', 1).hits).toHaveLength(3);
-    expect(onFacebook(all, listed, 'listed', 0).hits.map((h) => h.objectID)).toEqual(['u0', 'u5', 'u29']);
+    expect(p0.units.map((h: { id: string }) => h.id)).not.toContain('u0');
+    expect(onFacebook(all, listed, 'not', 1).units).toHaveLength(3);
+    expect(onFacebook(all, listed, 'listed', 0).units.map((h: { id: string }) => h.id)).toEqual(['u0', 'u5', 'u29']);
     // OfferUp on its own, and both filters together.
     const offered = { u5: {}, u7: {} };
-    expect(onSites(all, [{ listed, want: 'all' }, { listed: offered, want: 'listed' }], 0).hits.map((h) => h.objectID)).toEqual(['u5', 'u7']);
-    expect(onSites(all, [{ listed, want: 'listed' }, { listed: offered, want: 'listed' }], 0).hits.map((h) => h.objectID)).toEqual(['u5']);
-    expect(onSites(all, [{ listed, want: 'listed' }, { listed: offered, want: 'not' }], 0).hits.map((h) => h.objectID)).toEqual(['u0', 'u29']);
-    expect(onSites(all, [{ listed, want: 'not' }, { listed: offered, want: 'not' }], 0).nbHits).toBe(all.hits.length - 4);
-    expect(onSites(all, [{ listed, want: 'all' }, { listed: offered, want: 'all' }], 0).nbHits).toBe(all.hits.length);
+    expect(onSites(all, [{ listed, want: 'all' }, { listed: offered, want: 'listed' }], 0).units.map((h: { id: string }) => h.id)).toEqual(['u5', 'u7']);
+    expect(onSites(all, [{ listed, want: 'listed' }, { listed: offered, want: 'listed' }], 0).units.map((h: { id: string }) => h.id)).toEqual(['u5']);
+    expect(onSites(all, [{ listed, want: 'listed' }, { listed: offered, want: 'not' }], 0).units.map((h: { id: string }) => h.id)).toEqual(['u0', 'u29']);
+    expect(onSites(all, [{ listed, want: 'not' }, { listed: offered, want: 'not' }], 0).nbHits).toBe(all.units.length - 4);
+    expect(onSites(all, [{ listed, want: 'all' }, { listed: offered, want: 'all' }], 0).nbHits).toBe(all.units.length);
   });
 });
 

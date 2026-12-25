@@ -31,7 +31,7 @@ describe('Torque Marketplace Lister (extension)', () => {
     expect(C.fuelTypes('Gas/Electric Hybrid', '')).toEqual(['Hybrid']);
     expect(C.fuelTypes('', '2025 Toyota Camry Hybrid')).toEqual(['Hybrid']);
     expect(C.fuelTypes('', '2020 Honda Civic')).toEqual([]);
-    expect([C.bodyStyles('SUVs'), C.bodyStyles('Crew Cab Pickup'), C.bodyStyles('Cars')]).toEqual([['SUV'], ['Truck'], []]);
+    expect([C.bodyStyles('SUV'), C.bodyStyles('Truck'), C.bodyStyles('Car')]).toEqual([['SUV'], ['Truck'], []]);
     expect(C.transmissions('6-Speed Automatic')[0]).toBe('Automatic transmission');
     expect(C.transmissions('')).toEqual([]);
   });
@@ -56,7 +56,7 @@ describe('what a listing says', async () => {
     expect(load('lib/constants.js').constants.VERSION).toBe(MIN_EXTENSION);
   });
   it('never carries the miles or a payment', () => {
-    const u = readUnit({ objectID: 'a', year: 2021, make: 'Kia', model: 'Sportage', type: 'Used', price: 13391, miles: 119095 } as never);
+    const u = readUnit({ vin: 'a', year: 2021, make: 'Kia', model: 'Sportage', type: 'Used', pricing: { our_price: 13391 }, mileage: 119095 });
     const sent = JSON.stringify(toListing(u, ['https://vehicle-images.carscommerce.inc/a.webp'], DEFAULT_LISTING_TEXT));
     expect(sent).not.toMatch(/119,?095|miles|payment/);
   });

@@ -97,7 +97,7 @@ export type Payments = Record<string, number>;
 export const usePayments = () => useStoredKey<Payments>('marketplacePayments', {});
 
 /** The oldest Torque Marketplace Lister allowed: 0.18.0 is the first that puts nothing on the photos and fills Facebook's Car/Truck form. */
-export const MIN_EXTENSION = '0.18.0';
+export const MIN_EXTENSION = '0.18.1';
 
 /** Is version a older than b ("0.8.0" < "0.9.0" < "0.10.0")? */
 export function olderThan(a: string | undefined, b: string): boolean {
@@ -130,7 +130,7 @@ export async function listOnMarketplace(u: ListingUnit): Promise<void> {
  * description, price, New or Used, the Vehicles category and Tuscumbia as the
  * location. You check it and click Post item yourself.
  */
-export const MIN_EXTENSION_OFFERUP = '0.18.0';
+export const MIN_EXTENSION_OFFERUP = '0.18.1';
 
 export async function listOnOfferUp(u: ListingUnit): Promise<void> {
   const r = await ask('LIST_ON_OFFERUP', u, 20000).catch((e: Error) => {
@@ -147,7 +147,7 @@ export async function listOnOfferUp(u: ListingUnit): Promise<void> {
  * then it fills the listing form: photos, title, VIN, year, make, model,
  * mileage, price, ZIP, description and the Classified ad format. You click List.
  */
-export const MIN_EXTENSION_EBAY = '0.18.0';
+export const MIN_EXTENSION_EBAY = '0.18.1';
 
 export async function listOnEbay(u: ListingUnit): Promise<void> {
   const r = await ask('LIST_ON_EBAY', u, 20000).catch((e: Error) => {

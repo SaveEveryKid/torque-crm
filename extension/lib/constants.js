@@ -51,7 +51,7 @@
     var b = String(body || "");
     if (/truck|pickup|crew cab|double cab|supercrew|\bcab\b/i.test(b)) return ["Truck"];
     if (/suv|sport utility|crossover/i.test(b)) return ["SUV"];
-    if (/minivan|\bvan\b/i.test(b)) return ["Minivan"];
+    if (/minivan/i.test(b)) return ["Minivan"];
     if (/hatch/i.test(b)) return ["Hatchback"];
     if (/wagon/i.test(b)) return ["Wagon"];
     if (/convertible|roadster/i.test(b)) return ["Convertible"];
@@ -80,11 +80,11 @@
     // Where Torque CRM runs (the only pages allowed to start a listing).
     CRM_ORIGINS: ["https://torque-crm.byrongreen2012.workers.dev", "http://127.0.0.1:8788", "http://localhost:5180"],
     // Photo hosts (the dealer's image servers).
-    PHOTO_HOST: /(^|\.)(carscommerce\.inc|dealerinspire\.com)$/i,
+    PHOTO_HOST: /(^|\.)(carscommerce\.inc|dealerinspire\.com|setoyota\.com|toyota\.com)$/i,
     LISTING_STATE_KEY: "torqueMarketplaceListing",
     // Every unit sent to Facebook (id → when, title), so Torque CRM can mark it Listed.
     LISTED_KEY: "torqueListedUnits",
-    VERSION: "0.18.0",
+    VERSION: "0.18.1",
     // OfferUp: the same unit, photos and description on offerup.com's own posting page.
     OFFERUP: {
       // The posting form opens over OfferUp's home page (Post → Sell an item); offerup.com/post only says "update your app".

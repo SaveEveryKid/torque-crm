@@ -3,7 +3,7 @@ import { markListed, useLister, useListed } from '../crm/lister';
 import { CustomUnitForm } from '../ui/CustomUnitForm';
 import { deleteCustomUnit, isCustom, matchesSearch, toUnit, useCustomUnits, type CustomUnit } from '../crm/customUnits';
 import { useEffect, useMemo, useState } from 'react';
-import { allUnits, diffInventory, money, onSites, readUnit, searchAll, SORTS, loadPhotos, searchInventory, snapshotOf, toVehicleRef, usefulFacets, type InventoryChanges, type InventorySnapshot, type SearchResult, type Unit } from '../crm/inventory';
+import { allUnits, diffInventory, money, onSites, searchAll, SORTS, searchInventory, snapshotOf, toVehicleRef, usefulFacets, type InventoryChanges, type InventorySnapshot, type SearchResult, type Unit } from '../crm/inventory';
 import { kv } from '../core/storage/kv';
 import { fullName, logActivity, updateCustomer, useCustomers, useSettings, saveSettings } from '../crm/store';
 import type { VehicleRef } from '../crm/types';
@@ -12,7 +12,7 @@ import { InstagramLine } from '../ui/InstagramSetup';
 
 /** Search state + results, shared by the Inventory page and the picker. */
 /** The site's store field ("Singing River Toyota"). */
-const LOCATION_FACET = 'Location';
+const LOCATION_FACET = 'location';
 
 function useInventory() {
   const settings = useSettings();
@@ -95,7 +95,7 @@ function useInventory() {
         <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Search make, model, stock #…" />
       </div>
       {res &&
-        usefulFacets(res.facets).map((f) =>
+        usefulFacets(res.facets, filters).map((f) =>
           f.name === LOCATION_FACET ? (
             // Remembered (Settings): the store you list from.
             <select
@@ -186,7 +186,7 @@ function useInventory() {
       </div>
     ) : null;
 
-  return { res: view, query, fb, ou, eb, error, loading: loading || refreshing, refreshing, changes, dismiss: () => setChanges(null), controls, pager, refresh, units: (view?.hits ?? []).map(readUnit) };
+  return { res: view, query, fb, ou, eb, error, loading: loading || refreshing, refreshing, changes, dismiss: () => setChanges(null), controls, pager, refresh, units: view?.units ?? [] };
 }
 
 /** "12 not on Facebook yet", "3 listed on OfferUp", "5 on Facebook, not on eBay yet"… */
@@ -214,7 +214,7 @@ function UnitCard({ u, onClick, listed, offered, ebayed }: { u: Unit; onClick: (
           {money(u.price)}
           {u.msrp ? <span className="msrp">{money(u.msrp)}</span> : null}
         </div>
-        <div className="meta">{[custom ? 'Custom · not in stock yet' : null, u.condition, u.type, u.color, u.usage, u.stock ? `#${u.stock}` : null].filter(Boolean).join(' · ')}</div>
+        <div className="meta">{[custom ? 'Custom · not in stock yet' : null, u.pending ? 'Sale pending' : null, u.condition, u.type, u.color, u.usage, u.stock ? `#${u.stock}` : null].filter(Boolean).join(' · ')}</div>
       </div>
     </div>
   );
@@ -312,12 +312,7 @@ function UnitDetails({ u, onClose, onList, onOfferUp, onEbay, onEdit }: { u: Uni
   const onOffer = useListed('offerup')[u.id];
   const [who, setWho] = useState('');
   const [raw, setRaw] = useState(false);
-  const [photos, setPhotos] = useState(u.photos);
-  useEffect(() => {
-    let live = true;
-    void loadPhotos(u).then((p) => live && setPhotos(p));
-    return () => void (live = false);
-  }, [u]);
+  const photos = u.photos;
   const [done, setDone] = useState<string | null>(null);
   const people = Object.values(customers)
     .filter((c) => !['sold', 'lost'].includes(c.stage))

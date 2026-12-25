@@ -1,23 +1,14 @@
 import type { VehicleRef } from './types';
 
 /**
- * INVENTORY from Singing River Toyota's website (read-only). Torque's server
- * does the search (worker/dealer.ts), the same one the site's own page uses.
+ * INVENTORY from Singing River Toyota's website (read-only). Every vehicle is
+ * loaded through Torque's server (worker/dealer.ts), then searched, filtered
+ * and sorted right here.
  */
-const DEALER_ORIGIN = 'https://www.singingrivertoyota.com';
-
-/** The site's sort orders (each is a copy of the main list). */
-export const SORTS: { indexName: string; label: string }[] = [
-  { indexName: '', label: 'Recommended' },
-  { indexName: '_low_to_high', label: 'Price: low to high' },
-  { indexName: '_high_to_low', label: 'Price: high to low' },
-  { indexName: '_mileage_low_to_high', label: 'Miles: low to high' },
-];
-
 export type Hit = Record<string, unknown> & { objectID: string };
 
 export interface SearchResult {
-  hits: Hit[];
+  units: Unit[];
   nbHits: number;
   page: number;
   nbPages: number;
@@ -27,49 +18,59 @@ export interface SearchResult {
 export interface SearchParams {
   query: string;
   page: number;
+  /** One of SORTS ('' = newest arrivals first). */
   index: string;
   filters: Record<string, string>;
   /** Default 24 (a page of cards). */
   perPage?: number;
-  /** Only these fields (smaller answers when loading everything). */
-  fields?: string[];
 }
 
-/** Search the dealer's inventory. */
-export async function searchInventory(p: SearchParams): Promise<SearchResult> {
-  const facetFilters = Object.entries(p.filters)
-    .filter(([, v]) => v)
-    .map(([k, v]) => `${k}:${v}`);
-  const params = new URLSearchParams({ query: p.query, page: String(p.page), hitsPerPage: String(p.perPage ?? 24), facets: JSON.stringify(['*']), maxValuesPerFacet: '100' });
-  if (p.fields) params.set('attributesToRetrieve', JSON.stringify(p.fields));
-  if (facetFilters.length) params.set('facetFilters', JSON.stringify(facetFilters));
-  let res: Response;
-  try {
-    res = await fetch('/dealer/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ index: p.index, params: params.toString() }) });
-  } catch {
-    throw new Error("Couldn't reach Torque's server. Check your internet and try again.");
+const last = Number.MAX_SAFE_INTEGER;
+const milesOf = (u: Unit) => Number((u.usage ?? '').replace(/\D/g, '')) || 0;
+export const SORTS: { indexName: string; label: string; by: (a: Unit, b: Unit) => number }[] = [
+  { indexName: '', label: 'Newest arrivals', by: (a, b) => (b.arrived ?? '').localeCompare(a.arrived ?? '') },
+  { indexName: 'low', label: 'Price: low to high', by: (a, b) => (a.price ?? last) - (b.price ?? last) },
+  { indexName: 'high', label: 'Price: high to low', by: (a, b) => (b.price ?? 0) - (a.price ?? 0) },
+  { indexName: 'miles', label: 'Miles: low to high', by: (a, b) => milesOf(a) - milesOf(b) },
+];
+
+/** What can be filtered on. */
+const FACETS: { name: string; label: string; of: (u: Unit) => string | null }[] = [
+  { name: 'location', label: 'Location', of: (u) => u.location },
+  { name: 'condition', label: 'New / used', of: (u) => u.condition },
+  { name: 'make', label: 'Make', of: (u) => u.make },
+  { name: 'body', label: 'Body', of: (u) => u.type },
+  { name: 'year', label: 'Year', of: (u) => u.year },
+];
+
+/** Search, filter and sort: every word typed has to be somewhere in the vehicle. */
+export function findUnits(all: Unit[], p: SearchParams): SearchResult {
+  const words = p.query.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = all
+    .filter((u) => {
+      if (FACETS.some((f) => p.filters[f.name] && f.of(u) !== p.filters[f.name])) return false;
+      if (!words.length) return true;
+      const hay = [u.title, u.type, u.condition, u.color, u.stock, u.vin].join(' ').toLowerCase();
+      return words.every((w) => hay.includes(w));
+    })
+    .sort((SORTS.find((s) => s.indexName === p.index) ?? SORTS[0]).by);
+  const facets: SearchResult['facets'] = {};
+  for (const f of FACETS) {
+    facets[f.name] = {};
+    for (const u of found) {
+      const v = f.of(u);
+      if (v) facets[f.name][v] = (facets[f.name][v] ?? 0) + 1;
+    }
   }
-  const body = (await res.json().catch(() => ({}))) as Partial<SearchResult> & { error?: string };
-  if (!res.ok) throw new Error(body.error || `Inventory search failed (${res.status}).`);
-  return { hits: body.hits ?? [], nbHits: body.nbHits ?? 0, page: body.page ?? 0, nbPages: body.nbPages ?? 0, facets: body.facets ?? {} };
+  const perPage = p.perPage ?? 24;
+  const nbPages = Math.max(1, Math.ceil(found.length / perPage));
+  const page = Math.min(p.page, nbPages - 1);
+  return { units: found.slice(page * perPage, (page + 1) * perPage), nbHits: found.length, page, nbPages, facets };
 }
 
-/** Every photo on the vehicle's own page (the search only carries the first). Falls back to what the unit has. */
-export async function loadPhotos(u: Unit): Promise<string[]> {
-  const path = u.url && u.url.startsWith(`${DEALER_ORIGIN}/inventory/`) ? new URL(u.url).pathname : null;
-  if (!path) return u.photos;
-  const res = await fetch(`/dealer/photos?path=${encodeURIComponent(path)}`).catch(() => null);
-  const got = res?.ok ? (((await res.json().catch(() => ({}))) as { photos?: string[] }).photos ?? []) : [];
-  return got.length ? got : u.photos;
-}
-
-/** Every unit matching a search (big pages, put together): for filters the website can't do itself. */
-export async function searchAll(p: Omit<SearchParams, 'page' | 'perPage'>): Promise<SearchResult> {
-  const first = await searchInventory({ ...p, page: 0, perPage: 200 });
-  const hits = [...first.hits];
-  for (let page = 1; page < Math.min(first.nbPages, 10); page++) hits.push(...(await searchInventory({ ...p, page, perPage: 200 })).hits);
-  return { ...first, hits, nbHits: hits.length, page: 0, nbPages: 1 };
-}
+export const searchInventory = async (p: SearchParams): Promise<SearchResult> => findUnits(await allUnits(), p);
+/** Every vehicle matching a search, on one page. */
+export const searchAll = async (p: Omit<SearchParams, 'page' | 'perPage'>): Promise<SearchResult> => findUnits(await allUnits(), { ...p, page: 0, perPage: last });
 
 /** A search narrowed to units on (or not yet on) Facebook Marketplace, a page at a time. */
 export function onFacebook(all: SearchResult, listed: Record<string, unknown>, want: 'not' | 'listed', page: number, perPage = 24): SearchResult {
@@ -81,42 +82,47 @@ export function onFacebook(all: SearchResult, listed: Record<string, unknown>, w
  * or both at once (a unit must pass every filter that isn't "all").
  */
 export function onSites(all: SearchResult, sites: { listed: Record<string, unknown>; want: 'all' | 'not' | 'listed' }[], page: number, perPage = 24): SearchResult {
-  const hits = all.hits.filter((h) => sites.every((s) => s.want === 'all' || (s.want === 'listed') === !!s.listed[h.objectID]));
-  const nbPages = Math.max(1, Math.ceil(hits.length / perPage));
+  const units = all.units.filter((u) => sites.every((s) => s.want === 'all' || (s.want === 'listed') === !!s.listed[u.id]));
+  const nbPages = Math.max(1, Math.ceil(units.length / perPage));
   const at = Math.min(page, nbPages - 1);
-  return { ...all, hits: hits.slice(at * perPage, (at + 1) * perPage), nbHits: hits.length, page: at, nbPages };
+  return { ...all, units: units.slice(at * perPage, (at + 1) * perPage), nbHits: units.length, page: at, nbPages };
 }
 
-/** Everything on the site, kept for 15 minutes. Asked for by type: the search stops at 1,000 per question. */
-let everything: { at: number; units: Unit[] } | null = null;
-const LIST_FIELDS = ['objectID', 'year', 'make', 'model', 'trim', 'type', 'body', 'price', 'our_price', 'internet_price', 'msrp', 'stock', 'vin', 'thumbnail', 'link', 'ext_color', 'int_color', 'Location', 'miles', 'fueltype', 'drivetrain', 'engine_description', 'transmission_description', 'capacity'];
-export async function allUnits(fresh = false): Promise<Unit[]> {
+/** Everything on the site, kept for 15 minutes (asked for once, even if two screens want it together). */
+let everything: { at: number; units: Promise<Unit[]> } | null = null;
+export function allUnits(fresh = false): Promise<Unit[]> {
   if (!fresh && everything && Date.now() - everything.at < 15 * 60_000) return everything.units;
+  const units = loadEverything();
+  const mine = { at: Date.now(), units };
+  everything = mine;
+  // A failed load isn't kept.
+  units.catch(() => everything === mine && (everything = null));
+  return units;
+}
+
+type Page = { data?: { listings?: Record<string, unknown>[] }; meta?: { pagination?: { total_pages?: number } }; error?: string };
+async function loadPage(page: number): Promise<Page> {
+  const res = await fetch(`/dealer/vehicles?page=${page}`).catch(() => {
+    throw new Error("Couldn't reach Torque's server. Check your internet and try again.");
+  });
+  const body = (await res.json().catch(() => ({}))) as Page;
+  if (!res.ok || !Array.isArray(body.data?.listings)) throw new Error(body.error || `Inventory didn't load (${res.status}).`);
+  return body;
+}
+
+async function loadEverything(): Promise<Unit[]> {
+  const first = await loadPage(1);
+  const pages = Math.min(first.meta?.pagination?.total_pages ?? 1, 20);
+  const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => loadPage(i + 2)));
   const found = new Map<string, Unit>();
-  const load = async (filters: Record<string, string>) => {
-    for (let page = 0; page < 10; page++) {
-      const r = await searchInventory({ query: '', page, index: '', filters, perPage: 200, fields: LIST_FIELDS });
-      for (const h of r.hits) found.set(h.objectID, readUnit(h));
-      if (page + 1 >= r.nbPages) break;
-    }
-  };
-  for (const type of ['Used', 'Certified Used', 'New']) await load({ type });
-  if (!found.size) await load({});
-  everything = { at: Date.now(), units: [...found.values()] };
-  return everything.units;
-}
-
-/* ---------- reading a unit (field names vary by site: look for each one several ways) ---------- */
-
-function pick(h: Hit, names: string[]): unknown {
-  const lower = new Map(Object.keys(h).map((k) => [k.toLowerCase(), k]));
-  for (const n of names) {
-    const k = lower.get(n.toLowerCase());
-    const v = k ? h[k] : undefined;
-    if (v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0)) return v;
+  for (const p of [first, ...rest]) for (const l of p.data!.listings!) {
+    const u = readUnit(l);
+    found.set(u.id, u);
   }
-  return undefined;
+  return [...found.values()];
 }
+
+/* ---------- reading a vehicle ---------- */
 
 const str = (v: unknown): string | null => (typeof v === 'string' ? v.trim() || null : typeof v === 'number' ? String(v) : null);
 
@@ -125,11 +131,20 @@ function num(v: unknown): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-function absolute(u: string | null): string | null {
-  if (!u) return null;
-  if (/^https?:\/\//i.test(u)) return u;
-  if (u.startsWith('//')) return `https:${u}`;
-  return `${DEALER_ORIGIN}${u.startsWith('/') ? '' : '/'}${u}`;
+const part = (l: Record<string, unknown>, k: string) => (l[k] && typeof l[k] === 'object' ? (l[k] as Record<string, unknown>) : {});
+
+/** One plain body type. New Toyotas often carry their trim there ("LIMITED CREWMAX 5.5"), so the model decides. */
+export function bodyOf(body: string | null, model: string | null): string | null {
+  const b = body ?? '';
+  const m = model ?? '';
+  if (/truck|pickup|\bcab\b|crewmax/i.test(b) || /^(tacoma|tundra)/i.test(m)) return 'Truck';
+  if (/^(sienna|odyssey|pacifica|carnival|grand caravan|voyager|sedona)/i.test(m)) return 'Minivan';
+  if (/\bvans?\b/i.test(b)) return 'Van';
+  if (/suv|sport utility|crossover/i.test(b) || /^(rav4|highlander|grand highlander|4runner|sequoia|land cruiser|venza|bz|c-hr|corolla cross|crown signia|woodland)/i.test(m)) return 'SUV';
+  if (/coupe/i.test(b)) return 'Coupe';
+  if (/convertible/i.test(b)) return 'Convertible';
+  if (/\bcars?\b|sedan|compact|hatch|wagon/i.test(b) || /^(camry|corolla|prius|crown|gr|supra|mirai|avalon)/i.test(m)) return 'Car';
+  return body;
 }
 
 export interface Unit {
@@ -149,6 +164,10 @@ export interface Unit {
   fuel?: string | null;
   transmission?: string | null;
   usage: string | null;
+  /** When it came in (for sorting). */
+  arrived?: string | null;
+  /** The site has it marked sale pending. */
+  pending?: boolean;
   location: string | null;
   image: string | null;
   /** Every photo, in the dealer's order (the first is the main one). */
@@ -157,41 +176,44 @@ export interface Unit {
   raw: Hit;
 }
 
-export function readUnit(h: Hit): Unit {
-  const year = str(pick(h, ['year']));
-  const make = str(pick(h, ['make']));
-  const model = str(pick(h, ['model']));
-  const trim = str(pick(h, ['trim']));
-  const full = [model, trim].filter(Boolean).join(' ') || null;
-  // The advertised (internet) price; retail/MSRP is shown next to it.
-  const price = num(pick(h, ['price'])) ?? num(pick(h, ['our_price'])) ?? num(pick(h, ['internet_price']));
-  const msrp = num(pick(h, ['msrp']));
-  const miles = num(pick(h, ['miles']));
-  const listed = pick(h, ['images']);
-  const thumb = str(pick(h, ['thumbnail']));
-  const photos = [...new Set([...(Array.isArray(listed) ? listed : []), thumb].filter((p): p is string => typeof p === 'string' && !!p && !/notfound/i.test(p)).map((p) => absolute(p.replace('/thumbnails/large/', '/'))!))];
+export function readUnit(l: Record<string, unknown>): Unit {
+  const [styles, mechanical, pricing] = [part(l, 'styles'), part(l, 'mechanical'), part(l, 'pricing')];
+  const year = str(l.year);
+  const make = str(l.make);
+  const model = str(l.model);
+  const full = [model, str(l.trim)].filter(Boolean).join(' ') || null;
+  // The advertised (internet) price; 0 means the site says to call. Retail/MSRP is shown next to it.
+  const price = num(pricing.our_price) ?? num(pricing.price);
+  const msrp = num(pricing.msrp);
+  const miles = num(l.mileage);
+  const images = part(l, 'media').images;
+  const photos = [...new Set((Array.isArray(images) ? images : []).filter((p): p is string => typeof p === 'string' && /^https:/.test(p)))];
+  const vin = str(l.vin);
+  const stock = str(l.stock);
   return {
-    id: h.objectID,
+    id: vin ?? stock ?? String(l.objectID ?? ''),
     title: [year, make, full].filter(Boolean).join(' ') || 'Vehicle',
     year,
     make,
     model: full,
-    condition: str(pick(h, ['type'])),
-    type: str(pick(h, ['body', 'bodytype'])),
-    price: price ?? msrp,
+    condition: str(l.type),
+    type: bodyOf(str(part(l, 'body_details').type), model),
+    price,
     msrp: msrp && price && msrp > price ? msrp : null,
-    stock: str(pick(h, ['stock'])),
-    vin: str(pick(h, ['vin'])),
-    color: str(pick(h, ['ext_color', 'ext_color_generic'])),
-    interior: str(pick(h, ['int_color'])),
-    fuel: str(pick(h, ['fueltype'])),
-    transmission: str(pick(h, ['transmission_description'])),
-    usage: miles ? `${miles.toLocaleString('en-US')} mi` : null,
-    location: str(pick(h, ['Location'])),
+    stock,
+    vin,
+    color: str(styles.exterior_color),
+    interior: str(styles.interior_color),
+    fuel: str(mechanical.fuel_type),
+    transmission: str(mechanical.transmission),
+    usage: miles && !/^new$/i.test(str(l.type) ?? '') ? `${miles.toLocaleString('en-US')} mi` : null,
+    location: str(part(l, 'dealer').location),
+    arrived: str(l.date_in_stock),
+    pending: l.status === 'pend-sale',
     image: photos[0] ?? null,
     photos,
-    url: absolute(str(pick(h, ['link']))),
-    raw: h,
+    url: str(l.vdp_url),
+    raw: { ...l, objectID: vin ?? stock ?? '' },
   };
 }
 
@@ -201,24 +223,13 @@ export function toVehicleRef(u: Unit): VehicleRef {
 
 export const money = (n: number | null) => (n ? `$${Math.round(n).toLocaleString('en-US')}` : 'Call for price');
 
-/** The filters worth showing, from the facets the index returns. */
-export function usefulFacets(facets: SearchResult['facets']): { name: string; label: string; values: [string, number][] }[] {
-  const WANT: [RegExp, string][] = [
-    [/^location$/i, 'Location'],
-    [/^type$/i, 'New / used'],
-    [/^make$/i, 'Make'],
-    [/^model$/i, 'Model'],
-    [/^body$/i, 'Body'],
-    [/^year$/i, 'Year'],
-  ];
-  const out: { name: string; label: string; values: [string, number][] }[] = [];
-  for (const [re, label] of WANT) {
-    const name = Object.keys(facets).find((k) => re.test(k));
-    if (!name || out.some((o) => o.label === label)) continue;
-    const values = Object.entries(facets[name]).sort((a, b) => (label === 'Year' ? b[0].localeCompare(a[0]) : b[1] - a[1]));
-    if (values.length > 1) out.push({ name, label, values });
-  }
-  return out;
+/** The filters worth showing: the ones with a choice to make. */
+export function usefulFacets(facets: SearchResult['facets'], chosen: Record<string, string> = {}): { name: string; label: string; values: [string, number][] }[] {
+  return FACETS.map(({ name, label }) => ({
+    name,
+    label,
+    values: Object.entries(facets[name] ?? {}).sort((a, b) => (name === 'year' ? b[0].localeCompare(a[0]) : b[1] - a[1])) as [string, number][],
+  })).filter((f) => f.values.length > 1 || !!chosen[f.name]);
 }
 
 /* ---------- REFRESH: what changed on the website since the last refresh ---------- */

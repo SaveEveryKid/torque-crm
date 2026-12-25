@@ -52,8 +52,9 @@ export function wantedGroups(n: Needs): Group[] {
 
 /** What the website says about it, short. */
 export function specsFor(u: Unit): string {
-  const get = (k: string) => (typeof u.raw[k] === 'string' || typeof u.raw[k] === 'number' ? String(u.raw[k]).trim() : '');
-  return [u.usage, get('drivetrain'), get('engine_description'), u.fuel, get('capacity') && `seats ${get('capacity')}`].filter(Boolean).join(', ').slice(0, 120);
+  const m = (u.raw.mechanical ?? {}) as Record<string, unknown>;
+  const get = (k: string) => (typeof m[k] === 'string' ? (m[k] as string).trim() : '');
+  return [u.usage, get('drivetrain'), get('engine'), u.fuel, m.highway_mpg ? `${m.city_mpg}/${m.highway_mpg} mpg` : ''].filter(Boolean).join(', ').slice(0, 120);
 }
 
 /** One line per model (with how many are in stock), the right kinds only, small enough to send. */

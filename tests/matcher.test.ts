@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { readUnit, type Hit } from '../src/crm/inventory';
+import { readUnit } from '../src/crm/inventory';
 import { candidates, groupOf, interview, matchPrompt, readPicks, specsFor, wantedGroups } from '../src/crm/matcher';
 import { DEFAULT_SETTINGS } from '../src/crm/types';
 
-const car = (id: string, year: number, make: string, model: string, trim: string, body: string, price: number, type = 'Used') => readUnit({ objectID: id, year, make, model, trim, body, price, type, miles: type === 'Used' ? 40000 : 0, drivetrain: '4WD' } as unknown as Hit);
+const car = (id: string, year: number, make: string, model: string, trim: string, body: string, price: number, type = 'Used') => readUnit({ vin: id, year, make, model, trim, type, body_details: { type: body }, pricing: { our_price: price }, mileage: type === 'Used' ? 40000 : 0, mechanical: { drivetrain: '4WD' } });
 const lot = [
   car('t1', 2027, 'Toyota', 'Tacoma', 'SR5', 'Truck', 38000, 'New'),
   car('t2', 2027, 'Toyota', 'Tacoma', 'SR5', 'Truck', 38000, 'New'),

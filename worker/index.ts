@@ -17,7 +17,7 @@ import { igApi, igConfigured, igMedia, igTick } from './instagram';
  *   GET    /api/status          what's set up (never the secrets)
  *   POST   /api/dialer/api      → your dialer's /api   (password added here)
  *   POST   /api/dialer/draft    → your dialer's /draft (password added here)
- *   POST   /dealer/search       the dealer's inventory (see dealer.ts); GET /dealer/photos for one vehicle's photos
+ *   GET    /dealer/vehicles     the dealer's inventory, a big page at a time (see dealer.ts)
  *   POST   /api/sms/send        send a text (see sms.ts)
  *   POST   /sms/incoming|status SignalWire's texts in and delivery updates (key in the address)
  *   POST   /leads/intake        a lead from RideWithByron.com (signed with LEADS_SECRET, see leads.ts)

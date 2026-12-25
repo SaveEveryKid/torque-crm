@@ -5,9 +5,9 @@ import { blankCustomer } from '../src/crm/store';
 
 // Fictional buyers and units only.
 const units = [
-  readUnit({ objectID: 'r1', year: 2024, make: 'Polaris', model: 'Ranger 1000 Premium', price: 15999, type: 'Used' }),
-  readUnit({ objectID: 'r2', year: 2025, make: 'Polaris', model: 'Ranger 1000 Premium', price: 17499, type: 'New' }),
-  readUnit({ objectID: 's1', year: 2024, make: 'Polaris', model: 'Sportsman 570', price: 8999, type: 'Used' }),
+  readUnit({ vin: 'r1', year: 2024, make: 'Polaris', model: 'Ranger 1000 Premium', pricing: { our_price: 15999 }, type: 'Used' }),
+  readUnit({ vin: 'r2', year: 2025, make: 'Polaris', model: 'Ranger 1000 Premium', pricing: { our_price: 17499 }, type: 'New' }),
+  readUnit({ vin: 's1', year: 2024, make: 'Polaris', model: 'Sportsman 570', pricing: { our_price: 8999 }, type: 'Used' }),
 ];
 
 const lead = (over: Partial<ChatLead> = {}): ChatLead => ({
