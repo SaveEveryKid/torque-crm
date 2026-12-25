@@ -225,7 +225,7 @@ function InstallSteps({ update, needs = MIN_EXTENSION }: { update?: string; need
       </strong>
       {update && (
         <span className="small">
-          The old one still puts the Shoals Outdoor Sports badge on your photos.
+          The new one also fills in the miles, checks the clean title box and picks Excellent condition.
         </span>
       )}
       <ol className="small help-steps">
