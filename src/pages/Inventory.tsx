@@ -245,7 +245,7 @@ export function Inventory() {
         <div>
           <h1>Inventory</h1>
           <p>
-            In stock at Singing River Toyota
+            {settings.inventoryLocation ? `In stock at ${settings.inventoryLocation}` : 'In stock at every Singing River store'}
             {inv.res ? ` · ${inv.res.nbHits.toLocaleString()} ${whereListed(inv.fb, inv.ou, inv.eb)}` : ''}
           </p>
         </div>

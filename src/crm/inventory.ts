@@ -25,6 +25,7 @@ export interface SearchParams {
   perPage?: number;
 }
 
+export const HOME_STORE = 'Singing River Toyota';
 const last = Number.MAX_SAFE_INTEGER;
 const milesOf = (u: Unit) => Number((u.usage ?? '').replace(/\D/g, '')) || 0;
 export const SORTS: { indexName: string; label: string; by: (a: Unit, b: Unit) => number }[] = [
@@ -207,7 +208,8 @@ export function readUnit(l: Record<string, unknown>): Unit {
     fuel: str(mechanical.fuel_type),
     transmission: str(mechanical.transmission),
     usage: miles && !/^new$/i.test(str(l.type) ?? '') ? `${miles.toLocaleString('en-US')} mi` : null,
-    location: str(part(l, 'dealer').location),
+    // New ones come with no location: the only new cars on this site are this store's.
+    location: str(part(l, 'dealer').location) ?? HOME_STORE,
     arrived: str(l.date_in_stock),
     pending: l.status === 'pend-sale',
     image: photos[0] ?? null,

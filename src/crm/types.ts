@@ -205,5 +205,5 @@ export const DEFAULT_SETTINGS: Settings = {
   voicemail: 'connect',
   dialDelaySeconds: 5,
   followUpDays: 2,
-  inventoryLocation: '',
+  inventoryLocation: 'Singing River Toyota',
 };

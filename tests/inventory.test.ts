@@ -19,6 +19,9 @@ describe('a Singing River Toyota vehicle', () => {
     expect(readUnit({ vin: 'x' })).toMatchObject({ title: 'Vehicle', photos: [], image: null, price: null });
     expect(readUnit({ ...equinox, status: 'pend-sale' }).pending).toBe(true);
   });
+  it('a new car with no location is at this store', () => {
+    expect(readUnit({ ...equinox, type: 'New', dealer: { location: null } }).location).toBe('Singing River Toyota');
+  });
   it('one plain body type, even when the site puts the trim there', () => {
     expect([['LIMITED CREWMAX 5.5', 'Tundra'], ['XLE', 'RAV4'], ['Trucks', 'F-150'], ['LE', 'Camry'], ['Vans', 'Sienna'], ['Vans', 'Transit-250'], ['5DR PREMIUM PLUS', 'GR Corolla']].map(([b, m]) => bodyOf(b, m))).toEqual(['Truck', 'SUV', 'Truck', 'Car', 'Minivan', 'Van', 'Car']);
   });
