@@ -406,13 +406,13 @@ function UnitDetails({ u, onClose, onList, onOfferUp, onEbay, onEdit }: { u: Uni
       </div>
       <InstagramLine unit={u} />
       <div className="row">
-        <button className="btn primary" disabled={!photos.length && !custom} onClick={onList} title="Fill a Facebook Marketplace draft with this unit and its photos">
+        <button className="btn primary" onClick={onList} title="Fill a Facebook Marketplace draft with this unit and its photos">
           <Icon name="upload" size={15} /> {listed ? 'List again' : 'List on Marketplace'}
         </button>
-        <button className="btn primary" disabled={!photos.length && !custom} onClick={onOfferUp} title="Open OfferUp's posting page and fill it with this unit and its photos">
+        <button className="btn primary" onClick={onOfferUp} title="Open OfferUp's posting page and fill it with this unit and its photos">
           <Icon name="upload" size={15} /> {onOffer ? 'List on OfferUp again' : 'List on OfferUp'}
         </button>
-        <button className="btn primary" disabled={!photos.length && !custom} onClick={onEbay} title="Open eBay Motors, type the title, and fill the listing form as a local classified ad with its photos">
+        <button className="btn primary" onClick={onEbay} title="Open eBay Motors, type the title, and fill the listing form as a local classified ad with its photos">
           <Icon name="upload" size={15} /> {onEbayListed ? 'List on eBay again' : 'List on eBay'}
         </button>
         {custom && onEdit && (
