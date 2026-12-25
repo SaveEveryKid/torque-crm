@@ -95,8 +95,8 @@ export function useLister(): ListerInfo | false | null {
 export type Payments = Record<string, number>;
 export const usePayments = () => useStoredKey<Payments>('marketplacePayments', {});
 
-/** The oldest Torque Marketplace Lister allowed: 0.18.0 is the first that puts nothing on the photos and fills Facebook's Car/Truck form. */
-export const MIN_EXTENSION = '0.18.1';
+/** The oldest Torque Marketplace Lister allowed: 0.18.0 is the first that puts nothing on the photos and fills Facebook's Car/Truck form; 0.18.3 adds the miles, clean title and condition. */
+export const MIN_EXTENSION = '0.18.3';
 
 /** Is version a older than b ("0.8.0" < "0.9.0" < "0.10.0")? */
 export function olderThan(a: string | undefined, b: string): boolean {

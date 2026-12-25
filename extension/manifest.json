@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Torque Marketplace Lister",
-  "version": "0.18.2",
+  "version": "0.18.3",
   "description": "List a Singing River Toyota vehicle from Torque CRM as a Facebook Marketplace draft, an OfferUp post or an eBay Motors classified ad (you review and publish), post it to Instagram too when you publish on Facebook, and save Facebook Marketplace chats to Torque.",
   "permissions": [
     "storage",

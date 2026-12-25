@@ -48,6 +48,11 @@
     await pick(["Transmission"], C.transmissions(unit.transmission));
     if (unit.miles > 0) results.push(await form.setIfPresent(["Mileage"], String(unit.miles)));
     else if (form.findControl(["Mileage"])) results.push({ field: "Mileage", skipped: true });
+    // The same on every listing: a clean title and excellent condition.
+    var title = await form.checkBox(["This vehicle has a clean title", "Clean title"]);
+    title.field = "Clean title";
+    results.push(title);
+    await pick(["Vehicle condition"], [C.CONDITION]);
     // Location: typed in and the right town clicked in Facebook's suggestions.
     var loc = await form.chooseFromTypeahead(["Location", "Item location"], C.LOCATION);
     loc.field = "Location";

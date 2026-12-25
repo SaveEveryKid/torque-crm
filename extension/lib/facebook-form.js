@@ -262,6 +262,21 @@
     return { field: labels[0], method: "typeahead", value: place, picked: false };
   }
 
+  /** A checkbox (clean title): ticked, never unticked, and checked that it took. */
+  async function checkBox(labels) {
+    var find = function () {
+      return Array.from(document.querySelectorAll('input[type="checkbox"], [role="checkbox"]')).find(function (c) { return matchesLabel(c, labels); });
+    };
+    var on = function (c) { return Boolean(c) && (c.checked === true || c.getAttribute("aria-checked") === "true"); };
+    var box = await waitFor(find, 4000, "").catch(function () { return null; });
+    for (var attempt = 0; box && !on(box) && attempt < 2; attempt += 1) {
+      clickElement(box);
+      await utils.sleep(300);
+      box = find();
+    }
+    return on(box) ? { field: labels[0], method: "checkbox", value: true } : { field: labels[0], skipped: true };
+  }
+
   /** The description: a long text box, typed in once. */
   async function setLongText(labels, value) {
     var control = findControl(labels);
@@ -301,6 +316,7 @@
     setText: setText,
     setIfPresent: setIfPresent,
     setLongText: setLongText,
+    checkBox: checkBox,
     fullClick: fullClick,
     pickOption: pickOption,
     chooseFromDropdown: chooseFromDropdown,
