@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { money, type Unit } from '../crm/inventory';
-import { listingText, listOnEbay, listOnMarketplace, listOnOfferUp, MIN_EXTENSION, MIN_EXTENSION_EBAY, MIN_EXTENSION_OFFERUP, olderThan, toListing, useLister, useListed } from '../crm/lister';
+import { closingText, listingDescription, odometer, vehiclePart } from '../crm/listingText';
+import { listOnEbay, listOnMarketplace, listOnOfferUp, MIN_EXTENSION, MIN_EXTENSION_EBAY, MIN_EXTENSION_OFFERUP, olderThan, toListing, useLister, useListed } from '../crm/lister';
 import { readyPhotos, type ReadyPhoto } from '../crm/cleanPhotos';
 import { prepareOwnPhoto } from '../crm/ownPhotos';
 import { saveSettings, useSettings } from '../crm/store';
@@ -64,9 +65,13 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
   };
   const removeOwn = (p: string) => setOwn((o) => o.filter((x) => x !== p));
   // The description, exactly as the extension types it.
-  const standard = listingText(settings.listingText);
+  const closing = closingText(settings.listingText, settings.name);
+  const standard = listingDescription(u, closing);
   const [edited, setEdited] = useState<string | null>(null);
   const description = edited ?? standard;
+  // Changed closing lines can be kept for every listing (the vehicle's own part never is).
+  const top = vehiclePart(u);
+  const newClosing = edited?.startsWith(top) ? edited.slice(top.length).trim() : '';
   const outdated = !!lister && olderThan(lister.version, needs);
   const toggle = (p: string) => setOff((s) => (s.has(p) ? new Set([...s].filter((x) => x !== p)) : new Set([...s, p])));
 
@@ -119,7 +124,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
           {ebay && (
             <>
               <dt>VIN / miles</dt>
-              <dd>{u.vin || <span className="muted">no VIN: type it on eBay</span>} · <span className="muted">miles: type them on eBay</span></dd>
+              <dd>{u.vin || <span className="muted">no VIN: type it on eBay</span>} · {odometer(u)?.toLocaleString('en-US') ?? <span className="muted">miles: type them on eBay</span>}</dd>
             </>
           )}
           {!offerup && !ebay && (
@@ -127,7 +132,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
               <dt>Color / fuel</dt>
               <dd>{[u.color && `${u.color} (exterior)`, u.interior && `${u.interior} (interior)`, u.fuel].filter(Boolean).join(' · ') || <span className="muted">pick on Facebook</span>}</dd>
               <dt>Miles</dt>
-              <dd className="muted">Left out. If Facebook won’t continue without them, type them in its Mileage box.</dd>
+              <dd>{odometer(u)?.toLocaleString('en-US') ?? <span className="muted">not on the website: type them on Facebook</span>}</dd>
             </>
           )}
         </dl>
@@ -188,10 +193,10 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
         </p>
 
         <h3>Description</h3>
-        <textarea className="mp-desc" rows={5} value={description} onChange={(e) => setEdited(e.target.value)} aria-label="Description" />
-        {edited !== null && edited.trim() && edited.trim() !== standard && (
-          <button className="link small" style={{ alignSelf: 'flex-start' }} onClick={() => void saveSettings({ listingText: edited.trim() }).then(() => setEdited(null))}>
-            Use this on every listing from now on
+        <textarea className="mp-desc" rows={12} value={description} onChange={(e) => setEdited(e.target.value)} aria-label="Description" />
+        {newClosing && newClosing !== closing && (
+          <button className="link small" style={{ alignSelf: 'flex-start' }} onClick={() => void saveSettings({ listingText: newClosing }).then(() => setEdited(null))}>
+            Use these closing lines on every listing from now on
           </button>
         )}
 

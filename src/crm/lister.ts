@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { kv } from '../core/storage/kv';
 import type { Unit } from './inventory';
+import { odometer } from './listingText';
 import { useStoredKey } from './store';
 
 /**
@@ -33,6 +34,8 @@ export interface ListingUnit {
   price: number | null;
   /** As the website names it ("Stealth Gray"): the extension picks Facebook's plain color. */
   color?: string | null;
+  /** Odometer miles, for the mileage box Facebook and eBay ask for. */
+  miles?: number | null;
   /** Interior color, body, fuel and transmission, as the website says them (Facebook asks). */
   interior?: string | null;
   body?: string | null;
@@ -88,10 +91,6 @@ export function useLister(): ListerInfo | false | null {
   return info;
 }
 
-/** What every listing says (change it in the List window or Settings). No specs, miles, payments or store branding. */
-export const DEFAULT_LISTING_TEXT = 'Number one in customer service in my area.\nInbox me for details or a test drive!';
-export const listingText = (saved: string | undefined): string => saved?.trim() || DEFAULT_LISTING_TEXT;
-
 /** The payment you last typed for each unit (so listing again starts with it). */
 export type Payments = Record<string, number>;
 export const usePayments = () => useStoredKey<Payments>('marketplacePayments', {});
@@ -109,11 +108,11 @@ export function olderThan(a: string | undefined, b: string): boolean {
   return false;
 }
 
-/** A vehicle as the extension gets it. The miles are left out on purpose (never advertised; type them where a site insists). */
+/** A vehicle as the extension gets it. */
 export function toListing(u: Unit, photos: string[], description: string): ListingUnit {
   const uploads: string[] = [];
   const refs = photos.map((p) => (p.startsWith('data:') ? `upload:${uploads.push(p) - 1}` : p));
-  return { id: u.id, title: u.title, year: u.year, make: u.make, model: u.model, price: u.price, color: u.color, interior: u.interior, body: u.type, fuel: u.fuel, transmission: u.transmission, photos: refs, uploads, condition: u.condition, stock: u.stock, vin: u.vin, description };
+  return { id: u.id, title: u.title, year: u.year, make: u.make, model: u.model, price: u.price, color: u.color, interior: u.interior, body: u.type, fuel: u.fuel, transmission: u.transmission, photos: refs, uploads, condition: u.condition, stock: u.stock, vin: u.vin, miles: odometer(u), description };
 }
 
 export async function listOnMarketplace(u: ListingUnit): Promise<void> {

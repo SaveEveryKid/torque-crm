@@ -46,8 +46,8 @@
     await pick(["Interior color"], C.fbColors(unit.interior));
     await pick(["Fuel type"], C.fuelTypes(unit.fuel, unit.title));
     await pick(["Transmission"], C.transmissions(unit.transmission));
-    // Mileage is never typed in for you or mentioned in the description.
-    if (form.findControl(["Mileage"])) results.push({ field: "Mileage", skipped: true });
+    if (unit.miles > 0) results.push(await form.setIfPresent(["Mileage"], String(unit.miles)));
+    else if (form.findControl(["Mileage"])) results.push({ field: "Mileage", skipped: true });
     // Location: typed in and the right town clicked in Facebook's suggestions.
     var loc = await form.chooseFromTypeahead(["Location", "Item location"], C.LOCATION);
     loc.field = "Location";

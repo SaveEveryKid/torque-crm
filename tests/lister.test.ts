@@ -47,18 +47,40 @@ describe('Torque Marketplace Lister (extension)', () => {
 });
 
 describe('what a listing says', async () => {
-  const { DEFAULT_LISTING_TEXT, listingText, toListing, MIN_EXTENSION } = await import('../src/crm/lister');
+  const { closingText, listingDescription, plainEngine, plainDrive, plainTransmission } = await import('../src/crm/listingText');
+  const { toListing, MIN_EXTENSION, olderThan } = await import('../src/crm/lister');
   const { readUnit } = await import('../src/crm/inventory');
-  it('is the short text, yours if you changed it', () => {
-    expect(listingText(undefined)).toBe('Number one in customer service in my area.\nInbox me for details or a test drive!');
-    expect(listingText('  Inbox me!  ')).toBe('Inbox me!');
-    expect(load('lib/constants.js').constants.DESCRIPTION).toBe(DEFAULT_LISTING_TEXT);
-    expect(load('lib/constants.js').constants.VERSION).toBe(MIN_EXTENSION);
+  const jeep = {
+    vin: 'a', year: 2026, make: 'Jeep', model: 'Cherokee', trim: 'Laredo', type: 'Used', mileage: 12345, pricing: { our_price: 31300 },
+    mechanical: { engine: '1.6L I4', transmission: 'CVT', drivetrain: '4WD', city_mpg: 39, highway_mpg: 35, fuel_type: 'Gas/Electric Hybrid' },
+    styles: { exterior_color: 'Sting-Gray Clearcoat', exterior_color_generic: 'Gray', interior_color: 'Global Black', interior_color_generic: null },
+  };
+  const closing = closingText(undefined, 'Byron Green');
+  it('the vehicle, a short list with the miles first, then the closing', () => {
+    expect(listingDescription(readUnit(jeep), closing)).toBe(
+      '2026 Jeep Cherokee Laredo\n\n• 12,345 miles\n• 1.6L 4-cyl hybrid engine, automatic\n• 4WD\n• 39 city / 35 hwy MPG\n• Gray exterior, black interior\n\nTrade-ins welcome. Message me for details or to set up a test drive!\n\n– Byron',
+    );
+    expect(closingText('  Text me. ', 'Byron')).toBe('Text me.');
   });
-  it('never carries the miles or a payment', () => {
-    const u = readUnit({ vin: 'a', year: 2021, make: 'Kia', model: 'Sportage', type: 'Used', pricing: { our_price: 13391 }, mileage: 119095 });
-    const sent = JSON.stringify(toListing(u, ['https://vehicle-images.carscommerce.inc/a.webp'], DEFAULT_LISTING_TEXT));
-    expect(sent).not.toMatch(/119,?095|miles|payment/);
+  it('leaves out what the website does not say; a new one says so instead of miles', () => {
+    expect(listingDescription(readUnit({ vin: 'b', year: 2020, make: 'Honda', model: 'Civic', type: 'Used' }), 'X')).toBe('2020 Honda Civic\n\nX');
+    expect(listingDescription(readUnit({ ...jeep, type: 'New', mileage: 3 }), 'X')).toContain('• Brand new\n');
+    const ev = listingDescription(readUnit({ ...jeep, mechanical: { engine: 'Electric Motor', fuel_type: 'Electric Fuel System', city_mpg: 127, highway_mpg: 107 } }), 'X');
+    expect(ev).toContain('• All-electric');
+    expect(ev).not.toMatch(/MPG/);
+  });
+  it('engines, drive and transmissions in plain words', () => {
+    const engines = ['i-FORCE MAX 2.4L 4-Cyl. Turbo Hybrid Powertrain', '3.6L V6 24V VVT', '2.3L EcoBoost I-4', '1.5T I4 DOHC 16V Turbocharged VTEC', 'HEMI 5.7L V8 Multi Displacement VVT', 'Duramax 6.6L V8 Turbodiesel', 'Cummins 6.7L I6 Turbodiesel', '2.5-Liter 4-Cyl', 'i-FORCE V6 Engine', '1.5L DOHC', ''];
+    expect(engines.map((e) => plainEngine(e))).toEqual(['2.4L 4-cyl turbo hybrid', '3.6L V6', '2.3L 4-cyl turbo', '1.5L 4-cyl turbo', '5.7L V8', '6.6L V8 turbo diesel', '6.7L inline-6 turbo diesel', '2.5L 4-cyl', 'V6', '1.5L', '']);
+    expect(plainEngine('3.6L V6', 'Gasoline/Mild Electric Hybrid')).toBe('3.6L V6');
+    expect(['Part-time 4-Wheel Drive', 'All-Wheel Drive', 'Front-Wheel Drive Plus', 'RWD', ''].map(plainDrive)).toEqual(['4WD', 'AWD', 'Front-wheel drive', 'Rear-wheel drive', '']);
+    expect(['10-Speed Automatic', 'eCVT', '6-Speed Manual', '8 Speed Dual Clutch', '8-Speed'].map(plainTransmission)).toEqual(['automatic', 'automatic', 'manual', 'automatic', '']);
+  });
+  it('the miles also go to the mileage box; nothing about a payment', () => {
+    const l = toListing(readUnit(jeep), ['https://vehicle-images.carscommerce.inc/a.webp'], 'x');
+    expect(l.miles).toBe(12345);
+    expect(JSON.stringify(l)).not.toMatch(/payment/);
+    expect(olderThan(load('lib/constants.js').constants.VERSION, MIN_EXTENSION)).toBe(false);
   });
 });
 

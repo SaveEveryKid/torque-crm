@@ -161,7 +161,7 @@ export interface Settings {
   dialDelaySeconds: number;
   /** Days without contact before an open customer shows on "Needs follow-up". */
   followUpDays: number;
-  /** What every listing says ('' = the standard text, see lister.ts). */
+  /** The closing lines on every listing ('' = the standard ones, see listingText.ts). */
   listingText?: string;
   /** Only this store's inventory (the site's Location), '' = everything on the site. */
   inventoryLocation: string;

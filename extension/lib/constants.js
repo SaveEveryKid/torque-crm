@@ -6,7 +6,7 @@
 
   // Used only if Torque CRM didn't send a description (it always does: the
   // text you see in the List window).
-  var description = "Number one in customer service in my area.\nInbox me for details or a test drive!";
+  var description = "Trade-ins welcome. Message me for details or to set up a test drive!";
 
   /**
    * The unit's color (as the website names it: "Stealth Gray", "Sage Green",
@@ -84,7 +84,7 @@
     LISTING_STATE_KEY: "torqueMarketplaceListing",
     // Every unit sent to Facebook (id → when, title), so Torque CRM can mark it Listed.
     LISTED_KEY: "torqueListedUnits",
-    VERSION: "0.18.1",
+    VERSION: "0.18.2",
     // OfferUp: the same unit, photos and description on offerup.com's own posting page.
     OFFERUP: {
       // The posting form opens over OfferUp's home page (Post → Sell an item); offerup.com/post only says "update your app".
