@@ -228,22 +228,18 @@ function InstallSteps({ update, needs = MIN_EXTENSION }: { update?: string; need
           The new one also fills in the miles, checks the clean title box and picks Excellent condition.
         </span>
       )}
+      {!update && <span className="small">Already installed it? Refresh this page (F5) first: Torque loses touch with the extension whenever it's reloaded.</span>}
       <ol className="small help-steps">
+        {update && <li>In Chrome, open chrome://extensions and click Remove on Torque Marketplace Lister (every copy, if there's more than one).</li>}
         <li>
-          <a href="/torque-marketplace-lister.zip" download>
+          {/* The version is in the file's name, so the newest folder is easy to tell from old ones. */}
+          <a href="/torque-marketplace-lister.zip" download={`torque-lister-${MIN_EXTENSION}.zip`}>
             Download the extension
-          </a>{' '}
-          and unzip it {update ? 'over your old Torque Marketplace Lister folder (replace the files).' : "to a folder you'll keep (e.g. Documents)."}
+          </a>
+          , then right-click it in Downloads and choose Extract All. Keep that folder: Chrome runs the extension from it.
         </li>
-        {update ? (
-          <li>In Chrome, open chrome://extensions and click the circle-arrow (reload) on Torque Marketplace Lister.</li>
-        ) : (
-          <>
-            <li>In Chrome, open chrome://extensions and turn on Developer mode (top right).</li>
-            <li>Click Load unpacked and pick the unzipped folder.</li>
-          </>
-        )}
-        <li>Reload this page. Stay logged in to Facebook (and OfferUp and eBay, if you list there) in Chrome.</li>
+        <li>At chrome://extensions, turn on Developer mode (top right), click Load unpacked and pick the folder you just extracted. If it says the manifest is missing, pick the folder inside it.</li>
+        <li>Check that its card says {MIN_EXTENSION}, then refresh this page (F5). Stay logged in to Facebook (and OfferUp and eBay, if you list there) in Chrome.</li>
       </ol>
     </div>
   );
