@@ -2,7 +2,10 @@
  * NO STORE LOGO ON LISTING PHOTOS. The Singing River stores' studio photos
  * all have the store's logo on the backdrop, in the same place: the top fifth
  * (measured on 1,770 of them on 12/25/26: it never goes below 20.6% of the
- * height). Those are cropped just under it. Everything else is left as it is.
+ * height). Those are cropped just under it. On open-trunk shots the logo shows
+ * through the raised hatch's glass, so any photo against that backdrop with
+ * something in the logo's place is cropped too: a few interiors lose a bit of
+ * headliner, which beats leaving a logo on. Everything else is left as it is.
  *
  * A vehicle waiting on pictures has one "New Arrival" card, which is all logo:
  * that one is left out (click it to use it anyway).
@@ -17,34 +20,35 @@ export interface Pixels {
 /** How much comes off the top of a photo with the logo. */
 export const LOGO_CUT = 0.215;
 
-/** Is this one of the studio photos with a store's logo on the backdrop? */
+/** Could this photo have a store's logo on it (the studio backdrop, with something where the logo goes)? */
 export function hasLogo({ w, h, d }: Pixels): boolean {
   if (Math.abs(w / h - 4 / 3) > 0.03) return false;
-  // Plain light-grey backdrop, top right (the top left sometimes has a ribbon).
-  let n = 0;
-  let sum = 0;
-  let sq = 0;
-  let tint = 0;
-  for (let y = Math.floor(0.02 * h); y < 0.12 * h; y++)
-    for (let x = Math.floor(0.8 * w); x < 0.98 * w; x++) {
+  // Light-grey backdrop in either top corner (a ribbon, a hatch or a door can cover one).
+  const backdrop = (x0: number, x1: number) => {
+    let n = 0;
+    let sum = 0;
+    let sq = 0;
+    let tint = 0;
+    for (let y = Math.floor(0.02 * h); y < 0.12 * h; y++)
+      for (let x = Math.floor(x0 * w); x < x1 * w; x++) {
+        const o = (y * w + x) * 4;
+        const v = (d[o] + d[o + 1] + d[o + 2]) / 3;
+        n++;
+        sum += v;
+        sq += v * v;
+        tint += Math.max(d[o], d[o + 1], d[o + 2]) - Math.min(d[o], d[o + 1], d[o + 2]);
+      }
+    const mean = sum / n;
+    const spread = Math.sqrt(Math.max(0, sq / n - mean * mean));
+    return (mean >= 165 && spread <= 22 && tint / n <= 18) || (mean >= 200 && spread <= 45 && tint / n <= 8);
+  };
+  if (!backdrop(0.02, 0.14) && !backdrop(0.86, 0.98)) return false;
+  let ink = 0;
+  for (let y = 0; y < 0.2 * h; y++)
+    for (let x = Math.floor(0.28 * w); x < 0.72 * w; x++) {
       const o = (y * w + x) * 4;
-      const v = (d[o] + d[o + 1] + d[o + 2]) / 3;
-      n++;
-      sum += v;
-      sq += v * v;
-      tint += Math.max(d[o], d[o + 1], d[o + 2]) - Math.min(d[o], d[o + 1], d[o + 2]);
+      if (Math.min(d[o], d[o + 1], d[o + 2]) < 165 && ++ink > 40) return true;
     }
-  const mean = sum / n;
-  if (mean < 175 || Math.sqrt(Math.max(0, sq / n - mean * mean)) > 14 || tint / n > 14) return false;
-  // Lettering in the middle that starts a little below the edge (an interior's roof and mirror start at the edge itself).
-  for (let y = 0; y < 0.11 * h; y++) {
-    let ink = 0;
-    for (let x = Math.floor(0.25 * w); x < 0.78 * w; x++) {
-      const o = (y * w + x) * 4;
-      if (Math.min(d[o], d[o + 1], d[o + 2]) < 165) ink++;
-    }
-    if (ink >= 2) return y >= 0.012 * h;
-  }
   return false;
 }
 

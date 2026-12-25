@@ -17,8 +17,10 @@ describe('the store logo on listing photos', () => {
     expect(hasLogo(photo(640, 480, 224, [0.35, 0.04, 0.63, 0.2, 20], car))).toBe(true);
     expect(hasLogo(photo(640, 480, 224, [0, 0, 0.2, 0.3, 90], [0.35, 0.04, 0.63, 0.2, 20], car))).toBe(true);
   });
-  it('leaves everything else alone: interiors, plain backdrops, lot and wide photos', () => {
-    expect(hasLogo(photo(640, 480, 224, [0.4, 0, 0.6, 0.07, 30], [0, 0.3, 1, 1, 40]))).toBe(false);
+  it('and on open-trunk shots, where it shows through the hatch', () => {
+    expect(hasLogo(photo(640, 480, 224, [0.25, 0, 0.75, 0.25, 30], [0.3, 0.02, 0.7, 0.18, 224], [0.35, 0.04, 0.63, 0.14, 20], [0.2, 0.3, 0.8, 0.9, 40]))).toBe(true);
+  });
+  it('leaves everything else alone: plain backdrops, lot and wide photos', () => {
     expect(hasLogo(photo(640, 480, 224, car))).toBe(false);
     expect(hasLogo(photo(640, 480, 120, [0.35, 0.04, 0.63, 0.2, 20], car))).toBe(false);
     expect(hasLogo(photo(640, 360, 224, [0.35, 0.04, 0.63, 0.2, 20]))).toBe(false);
