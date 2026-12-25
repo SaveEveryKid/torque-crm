@@ -1,66 +1,45 @@
 import { describe, expect, it } from 'vitest';
-import bankJson from '../src/training/bank.json';
 import { readUnit, type Hit } from '../src/crm/inventory';
 import { candidates, groupOf, interview, matchPrompt, readPicks, specsFor, wantedGroups } from '../src/crm/matcher';
 import { DEFAULT_SETTINGS } from '../src/crm/types';
-import type { Card } from '../src/training/engine';
 
-const bank = (bankJson as { cards: Card[] }).cards;
-const unit = (id: string, Year: number, Manufacturer: string, ProductName: string, ProductType: string, Price: number, extra: Partial<Hit> = {}) =>
-  readUnit({ objectID: id, Year, Manufacturer, ProductName, ProductType, Price, Condition: 'New', StockNumber: id.toUpperCase(), ShowroomUrl: `https://dealer.example/${id}`, ...extra } as Hit);
+const car = (id: string, year: number, make: string, model: string, trim: string, body: string, price: number, type = 'Used') => readUnit({ objectID: id, year, make, model, trim, body, price, type, miles: type === 'Used' ? 40000 : 0, drivetrain: '4WD' } as unknown as Hit);
 const lot = [
-  unit('r1', 2027, 'Polaris', 'Ranger 1000', 'Utility Vehicles', 16499),
-  unit('r2', 2027, 'Polaris', 'Ranger 1000', 'Utility Vehicles', 16499),
-  unit('r3', 2027, 'Polaris', 'Ranger 500', 'Utility Vehicles', 11999),
-  unit('s1', 2027, 'Polaris', 'Sportsman 570', 'ATV', 8999),
-  unit('b1', 2026, 'Bennington', '188 SL', 'Boat', 39999),
-  unit('m1', 2026, 'Cub Cadet', 'Z2 54P', 'Mower', 5499),
+  car('t1', 2027, 'Toyota', 'Tacoma', 'SR5', 'Truck', 38000, 'New'),
+  car('t2', 2027, 'Toyota', 'Tacoma', 'SR5', 'Truck', 38000, 'New'),
+  car('t3', 2020, 'Ford', 'F-150', 'XLT', 'Crew Cab Pickup', 27000),
+  car('s1', 2022, 'Chevrolet', 'Equinox', 'LS', 'SUVs', 14391),
+  car('c1', 2021, 'Honda', 'Civic', 'LX', 'Cars', 16000),
+  car('v1', 2023, 'Toyota', 'Sienna', 'LE', 'Minivan', 33000),
 ];
-const none = { tags: [] as string[], riders: '', budget: '' };
+const none = { use: '', tags: [] as string[], riders: '', budget: '' };
 
-describe('finding the right unit', () => {
-  it('the interview decides which kind of units to look at', () => {
-    expect(wantedGroups({ ...none, use: 'deer hunting on 40 acres, haul feed' })).toEqual(['powersports']);
-    expect(wantedGroups({ ...none, use: 'lake days with the grandkids, some tubing' })).toEqual(['water']);
-    expect(wantedGroups({ ...none, use: '3 acres of yard to mow' })).toEqual(['lawn']);
-    expect(groupOf(lot[4])).toBe('water');
-    expect(groupOf(lot[5])).toBe('lawn');
-    expect(groupOf(lot[0])).toBe('powersports');
-    // The unit's own name wins over a stray category field on the listing.
-    expect(groupOf({ ...lot[0], raw: { ...lot[0].raw, ProductCategory: 'Boats' } })).toBe('powersports');
+describe('finding the right vehicle', () => {
+  it('sorts the lot, and the interview decides what to look at', () => {
+    expect(lot.map(groupOf)).toEqual(['truck', 'truck', 'truck', 'suv', 'car', 'van']);
+    expect(wantedGroups({ ...none, use: 'pulls a trailer to job sites' })).toEqual(['truck']);
+    expect(wantedGroups({ ...none, tags: ['Commuting'] })).toEqual(['car', 'suv']);
+    expect(wantedGroups(none)).toHaveLength(4);
   });
-
-  it('one line per model, with how many are in stock and the key specs from the Bootcamp data', () => {
-    const list = candidates(lot, { ...none, use: 'farm work' }, bank);
-    expect(list).toHaveLength(3);
-    const ranger = list.find((x) => x.line.includes('Ranger 1000'))!;
-    expect(ranger.line).toMatch(/^U\d+ \| 2027 Polaris Ranger 1000/);
-    expect(ranger.line).toMatch(/2 in stock/);
-    expect(specsFor(lot[0], bank)).toMatch(/seats 3/);
-    expect(specsFor(lot[0], bank)).toMatch(/tows 2,500/);
+  it('new ones of the same trim share a line; used ones are each their own', () => {
+    const list = candidates(lot, { ...none, use: 'towing' });
+    expect(list).toHaveLength(2);
+    expect(list[0].line).toMatch(/2027 Toyota Tacoma SR5.*2 in stock/);
+    expect(specsFor(lot[2])).toBe('40,000 mi, 4WD');
   });
-
-  it('a budget narrows the list, but never below 3 options (the closest beats nothing)', () => {
-    const many = [...lot, unit('s2', 2027, 'Polaris', 'Sportsman 450', 'ATV', 7499), unit('s3', 2027, 'Polaris', 'Sportsman 110', 'ATV', 3499)];
-    expect(candidates(many, { ...none, use: 'trail riding', budget: '$10,000' }, bank).map((x) => x.unit.title)).toEqual(['2027 Polaris Sportsman 570', '2027 Polaris Sportsman 450', '2027 Polaris Sportsman 110']);
-    expect(candidates(lot, { ...none, use: 'trail riding', budget: '$5,000' }, bank)).toHaveLength(3);
+  it('a budget narrows it, but never below 3', () => {
+    expect(candidates(lot, { ...none, budget: '$5,000' }).length).toBeGreaterThanOrEqual(3);
+    expect(candidates(lot, { ...none, budget: '$30,000' }).map((x) => x.unit.id)).toEqual(['t3', 's1', 'c1', 'v1']);
   });
-
-  it('when nothing of that kind is in stock, it still looks at everything', () => {
-    expect(candidates(lot.slice(0, 4), { ...none, use: 'bass fishing boat' }, bank).length).toBeGreaterThan(0);
+  it("reads Claude's picks", () => {
+    const list = candidates(lot, none);
+    const r = readPicks({ text: 'U2\nU1\nU99', emailBody: 'U2 — Room for the crew.', why: 'Work.' }, list);
+    expect(r.picks.map((p) => p.unit.id)).toEqual([list[1].unit.id, list[0].unit.id]);
+    expect(r.picks[0].reason).toBe('Room for the crew.');
   });
-
-  it("reads Claude's three picks and reasons; unknown U-numbers are ignored", () => {
-    const list = candidates(lot, { ...none, use: 'farm work' }, bank);
-    const r = readPicks({ text: 'U2\nU1\nU3', emailBody: 'U2 — Seats 3 and tows 2,500 lb for the hay.\nU1 — Smaller and cheaper.\nU3 — An ATV if they ride alone.', why: 'Farm work for two.' }, list);
-    expect(r.picks.map((p) => p.unit.title)).toEqual([list[1].unit.title, list[0].unit.title, list[2].unit.title]);
-    expect(r.picks[0].reason).toBe('Seats 3 and tows 2,500 lb for the hay.');
-    expect(readPicks({ text: 'U99' }, list).picks).toEqual([]);
-  });
-
-  it('the request fits the dialer and never includes the customer', () => {
-    expect(matchPrompt(DEFAULT_SETTINGS).length).toBeLessThan(8000);
-    expect(matchPrompt(DEFAULT_SETTINGS)).toMatch(/closest/i);
-    expect(interview({ use: 'hunting', tags: ['Family'], riders: '4', budget: '' })).toBe("What they'll use it for: hunting\nUses: Family\nRiders / people: 4");
+  it('the prompt is for this store, and the interview has no blanks', () => {
+    expect(matchPrompt(DEFAULT_SETTINGS)).toMatch(/Singing River Toyota/);
+    expect(matchPrompt(DEFAULT_SETTINGS)).not.toMatch(/atv|side-by|mow/i);
+    expect(interview({ ...none, use: 'work' })).toBe("What they'll use it for: work");
   });
 });

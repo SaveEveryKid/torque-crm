@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react';
-import { money, type Unit } from '../crm/inventory';
-import { listingDescription, specList, listOnEbay, milesOf, listOnMarketplace, listOnOfferUp, MIN_EXTENSION, MIN_EXTENSION_EBAY, MIN_EXTENSION_OFFERUP, olderThan, rememberPayment, toListing, useLister, useListed, usePayments, type ListerInfo } from '../crm/lister';
-import { accessoryBlock, useUnitAccessories } from '../crm/accessories';
+import { loadPhotos, money, type Unit } from '../crm/inventory';
+import { listingText, listOnEbay, listOnMarketplace, listOnOfferUp, MIN_EXTENSION, MIN_EXTENSION_EBAY, MIN_EXTENSION_OFFERUP, olderThan, toListing, useLister, useListed } from '../crm/lister';
 import { prepareOwnPhoto } from '../crm/ownPhotos';
-import { paymentMark } from '../crm/paymentMark';
-import { useSettings } from '../crm/store';
+import { saveSettings, useSettings } from '../crm/store';
 import { Icon, Modal, when } from './kit';
 
 /**
- * LIST ON MARKETPLACE: check the unit, its photos (with the watermarks shown
- * on top) and the description, then List on Facebook. The extension opens
+ * LIST ON MARKETPLACE: check the vehicle, its photos (nothing is ever added
+ * to them) and the description, then List on Facebook. The extension opens
  * Facebook's vehicle form and fills it; you click Publish there yourself.
  */
 export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; onClose: () => void; site?: 'facebook' | 'offerup' | 'ebay' }) {
@@ -25,41 +23,27 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const settings = useSettings();
-  const accessories = accessoryBlock(useUnitAccessories()[u.id] ?? [], u.price);
-  const saved = usePayments()[u.id];
-  const [typed, setTyped] = useState<string | null>(null);
-  const text = typed ?? (saved ? String(saved) : '');
-  const amount = Number(text.replace(/[$,\s]/g, ''));
-  const payment = text.trim() && amount > 0 && amount < 100000 ? Math.round(amount * 100) / 100 : null;
-  // The payment watermark for this amount (drawn here, shown in the preview, sent with the listing).
-  const [mark, setMark] = useState<{ for: number; url: string } | null>(null);
+  // The website's photos: every one on the vehicle's page (the list only has the first).
+  const [fromSite, setFromSite] = useState<string[] | null>(null);
   useEffect(() => {
-    if (!payment) return;
     let live = true;
-    const t = setTimeout(() => {
-      paymentMark(payment)
-        .then((url) => live && setMark({ for: payment, url }))
-        .catch((e: Error) => live && setError(`Couldn't draw the payment watermark: ${e.message}`));
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [payment]);
-  const markUrl = payment && mark && mark.for === payment ? mark.url : null;
+    void loadPhotos(u).then((p) => live && setFromSite(p));
+    return () => void (live = false);
+  }, [u]);
+  const dealerPhotos = fromSite ?? u.photos;
   // Your own photos (resized for Facebook), after the dealer's. They always
   // make the cut: when there are more than Facebook takes, dealer photos give way.
   const [own, setOwn] = useState<string[]>([]);
   const [adding, setAdding] = useState(0);
-  const photos = [...u.photos, ...own];
+  const photos = [...dealerPhotos, ...own];
   const ownChosen = own.filter((p) => !off.has(p)).slice(0, max);
-  const chosen = [...u.photos.filter((p) => !off.has(p)).slice(0, max - ownChosen.length), ...ownChosen];
+  const chosen = [...dealerPhotos.filter((p) => !off.has(p)).slice(0, max - ownChosen.length), ...ownChosen];
   const addOwn = async (files: FileList | null) => {
     const list = [...(files ?? [])].filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/i.test(f.name));
     if (!list.length) return;
     setError(null);
     // Your own clean photos replace the dealer's (they carry the store's logo): those are left out; click one to put it back.
-    setOff((o) => new Set([...o, ...u.photos]));
+    setOff((o) => new Set([...o, ...dealerPhotos]));
     setAdding(list.length);
     for (const f of list) {
       try {
@@ -72,10 +56,10 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
     }
   };
   const removeOwn = (p: string) => setOwn((o) => o.filter((x) => x !== p));
-  // No blurb: just the accessories and the website's specs under the hook.
-  const specs = specList(u);
-  // The description, written here (accessories, total and specs included); the extension types it exactly.
-  const description = listingDescription(payment, accessories, settings.name, specs, u.location);
+  // The description, exactly as the extension types it.
+  const standard = listingText(settings.listingText);
+  const [edited, setEdited] = useState<string | null>(null);
+  const description = edited ?? standard;
   const outdated = !!lister && olderThan(lister.version, needs);
   const toggle = (p: string) => setOff((s) => (s.has(p) ? new Set([...s].filter((x) => x !== p)) : new Set([...s, p])));
 
@@ -83,9 +67,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
     setBusy(true);
     setError(null);
     try {
-      if (!payment || !markUrl) throw new Error('Type the monthly payment from your grid first.');
-      await rememberPayment(u.id, payment);
-      await (offerup ? listOnOfferUp : ebay ? listOnEbay : listOnMarketplace)(toListing(u, chosen, payment, markUrl, accessories, description));
+      await (offerup ? listOnOfferUp : ebay ? listOnEbay : listOnMarketplace)(toListing(u, chosen, description.trim()));
       setSent(true);
     } catch (e) {
       setError((e as Error).message);
@@ -105,7 +87,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
             {sent ? 'Close' : 'Cancel'}
           </button>
           {lister && !sent && (
-            <button className="btn primary" disabled={busy || !chosen.length || lister.missingWatermarks || !markUrl || outdated} onClick={() => void go()}>
+            <button className="btn primary" disabled={busy || !chosen.length || !description.trim() || !fromSite || outdated} onClick={() => void go()}>
               <Icon name="external" size={16} /> {busy ? `Opening ${where}…` : `List on ${where} (${chosen.length} photo${chosen.length === 1 ? '' : 's'})`}
             </button>
           )}
@@ -115,61 +97,40 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
       <div className="stack mp">
         {lister === false && <InstallSteps />}
         {outdated && <InstallSteps update={lister.version} needs={needs} />}
-        {lister && lister.missingWatermarks && <p className="error">The extension is missing its watermark files. Reinstall the latest Torque Marketplace Lister.</p>}
         {listed && <p className="notice small">You sent this unit to {offerup ? 'OfferUp' : ebay ? 'eBay' : 'Marketplace'} {when(listed.at)}.</p>}
 
         <dl className="facts">
           <dt>{offerup || ebay ? (ebay ? 'Format' : 'Category') : 'Vehicle type'}</dt>
-          <dd>{offerup ? 'Vehicles' : ebay ? 'Local classified ad (you pick the eBay Motors category)' : lister ? lister.vehicleType : 'Powersport'}</dd>
+          <dd>{offerup ? 'Vehicles' : ebay ? 'Local classified ad (you pick the eBay Motors category)' : lister ? lister.vehicleType : 'Car/Truck'}</dd>
           <dt>Year / make / model</dt>
           <dd>{[u.year, u.make, u.model].filter(Boolean).join(' · ') || <span className="muted">fill in on {where}</span>}</dd>
           <dt>Price</dt>
           <dd>{u.price ? money(u.price) : <span className="error-text">No price: type it on {where}</span>}</dd>
           <dt>Location</dt>
-          <dd>{offerup || ebay ? 'ZIP 35634 (Florence, AL)' : lister ? lister.location : 'Florence, Alabama'}</dd>
+          <dd>{offerup || ebay ? 'ZIP 35674 (Tuscumbia, AL)' : lister ? lister.location : 'Tuscumbia, Alabama'}</dd>
           {ebay && (
             <>
               <dt>VIN / miles</dt>
-              <dd>
-                {u.vin || <span className="muted">no VIN: type it on eBay</span>} · {milesOf(u) ?? <span className="muted">miles: type on eBay</span>}
-                {milesOf(u) != null ? ' mi' : ''}
-              </dd>
+              <dd>{u.vin || <span className="muted">no VIN: type it on eBay</span>} · <span className="muted">miles: type them on eBay</span></dd>
             </>
           )}
           {!offerup && !ebay && (
             <>
               <dt>Color / fuel</dt>
-              <dd>
-                {u.color ? `${u.color} (exterior)` : <span className="muted">exterior color: pick on Facebook</span>} · black interior · {/kinetic|electric/i.test(u.title) ? 'electric' : 'gasoline'}
-              </dd>
+              <dd>{[u.color && `${u.color} (exterior)`, u.interior && `${u.interior} (interior)`, u.fuel].filter(Boolean).join(' · ') || <span className="muted">pick on Facebook</span>}</dd>
+              <dt>Miles</dt>
+              <dd className="muted">Left out. If Facebook won’t continue without them, type them in its Mileage box.</dd>
             </>
           )}
         </dl>
-
-        <label className="field mp-payment">
-          Monthly payment (from your grid)
-          <span className="row tight">
-            <span className="muted">$</span>
-            <input
-              inputMode="decimal"
-              placeholder="100"
-              value={text}
-              onChange={(e) => setTyped(e.target.value)}
-              aria-label="Monthly payment"
-              autoFocus={!saved}
-            />
-            <span className="muted">per month (WAC)</span>
-          </span>
-          {!payment && <span className="muted small">Type it to list: it goes on the photos and in the first line of the description.</span>}
-        </label>
 
         <div className="row between">
           <h3>
             Photos <span className="muted small">{chosen.length} of {photos.length} chosen{photos.length > max ? ` (${where} takes up to ${max})` : ''}</span>
           </h3>
           <span className="row tight">
-            {own.length > 0 && u.photos.some((p) => !off.has(p)) && (
-              <button className="link small" onClick={() => setOff(new Set(u.photos))}>
+            {own.length > 0 && dealerPhotos.some((p) => !off.has(p)) && (
+              <button className="link small" onClick={() => setOff(new Set(dealerPhotos))}>
                 Use only my photos
               </button>
             )}
@@ -184,9 +145,8 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
             </label>
           </span>
         </div>
-        {lister && lister.watermarks.length > 0 && chosen[0] && <Preview photo={chosen[0]} lister={lister} paymentMark={markUrl} />}
-        {!u.photos.length && !own.length && (
-          <p className="notice small">No photos on this unit yet (it isn’t on the website). Click Add your own photos above: your badge and the payment go on them.</p>
+        {!dealerPhotos.length && !own.length && (
+          <p className="notice small">No photos on the website yet. Click Add your own photos above.</p>
         )}
         <div className="mp-photos">
           {photos.map((p, i) => {
@@ -211,52 +171,30 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
           })}
         </div>
         <p className="muted small">
-          All that goes on the photos: “Est. monthly payments of” top-left and your see-through badge (store logo, Byron Green,
-          256-762-0959) bottom-right. Add your own photos and the dealer’s (which have the store’s logo) are left out. Click a photo to leave it out or put it back.
+          Nothing is added to the photos: no logo, no badge, no payment. The website’s own photos may already have the store’s logo in the picture; add your own photos and the
+          website’s are left out. Click a photo to leave it out or put it back.
         </p>
 
         <h3>Description</h3>
-        {!accessories && <p className="muted small">No accessories on this unit. Add them in the unit window (Accessories on this unit) to list them with the total as equipped.</p>}
-        <pre className="mp-desc">{description}</pre>
+        <textarea className="mp-desc" rows={5} value={description} onChange={(e) => setEdited(e.target.value)} aria-label="Description" />
+        {edited !== null && edited.trim() && edited.trim() !== standard && (
+          <button className="link small" style={{ alignSelf: 'flex-start' }} onClick={() => void saveSettings({ listingText: edited.trim() }).then(() => setEdited(null))}>
+            Use this on every listing from now on
+          </button>
+        )}
 
         {error && <p className="error">{error}</p>}
         {sent && (
           <p className="success">
             {ebay
-              ? 'eBay is open in a new tab. Torque types the title on “What are you selling?”: pick the eBay Motors category and condition, then it fills the listing form (photos, title, VIN, year, make, model, mileage, price, ZIP, description) and sets the format to Classified ad. The panel in the corner has a Copy button for anything eBay wouldn’t take. Check the fees, then click List yourself.'
+              ? 'eBay is open in a new tab. Torque types the title on “What are you selling?”: pick the eBay Motors category and condition, then it fills the listing form (photos, title, VIN, year, make, model, price, ZIP, description) and sets the format to Classified ad. The panel in the corner has a Copy button for anything eBay wouldn’t take. Check the fees, then click List yourself.'
               : offerup
-              ? 'OfferUp is open in a new tab. Torque opens its Post an item form and fills it: your watermarked photos, the title, description, price, New or Used, the Vehicles category and Florence as the location. The panel in the corner shows anything it could not do. Check it, then click Post item yourself.'
-              : 'Facebook is open in a new tab and filling in the draft with your watermarked photos. Check everything there, then click Next and Publish yourself.'}
+              ? 'OfferUp is open in a new tab. Torque opens its Post an item form and fills it: your photos, the title, description, price, New or Used, the Vehicles category and Tuscumbia as the location. The panel in the corner shows anything it could not do. Check it, then click Post item yourself.'
+              : 'Facebook is open in a new tab and filling in the draft with your photos. Check everything there, then click Next and Publish yourself.'}
           </p>
         )}
       </div>
     </Modal>
-  );
-}
-
-/** The first photo with the watermarks where they'll go (the store logo usually bottom-right). */
-function Preview({ photo, lister, paymentMark: pm }: { photo: string; lister: ListerInfo; paymentMark: string | null }) {
-  const marks = [...lister.watermarks, ...(pm && lister.paymentSpec ? [{ dataUrl: pm, spec: lister.paymentSpec }] : [])];
-  return (
-    <div className="mp-preview">
-      <div className="mp-frame">
-      <img src={photo} alt="" referrerPolicy="no-referrer" />
-      {marks.map((m, i) => {
-        const s = m.spec;
-        const tx = /center/.test(s.anchor) ? '-50%' : /right/.test(s.anchor) ? '-100%' : '0';
-        const ty = /^bottom/.test(s.anchor) ? '-100%' : /^middle/.test(s.anchor) ? '-50%' : '0';
-        return (
-          <img
-            key={i}
-            src={m.dataUrl}
-            alt=""
-            className="mp-mark"
-            style={{ left: `${s.x * 100}%`, top: `${s.y * 100}%`, width: `${s.width * 100}%`, opacity: s.opacity, transform: `translate(${tx}, ${ty})` }}
-          />
-        );
-      })}
-      </div>
-    </div>
   );
 }
 
@@ -270,7 +208,7 @@ function InstallSteps({ update, needs = MIN_EXTENSION }: { update?: string; need
       </strong>
       {update && (
         <span className="small">
-          The old one still stamps the old graphics on your photos instead of just your badge.
+          The old one still puts the Shoals Outdoor Sports badge on your photos.
         </span>
       )}
       <ol className="small help-steps">

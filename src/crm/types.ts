@@ -161,8 +161,9 @@ export interface Settings {
   dialDelaySeconds: number;
   /** Days without contact before an open customer shows on "Needs follow-up". */
   followUpDays: number;
-  inventoryPage: string;
-  /** Only this store's inventory (the site's DealershipName), '' = every store. */
+  /** What every listing says ('' = the standard text, see lister.ts). */
+  listingText?: string;
+  /** Only this store's inventory (the site's Location), '' = everything on the site. */
   inventoryLocation: string;
   /** Inventory: every unit, only ones not on Facebook Marketplace yet, or only listed ones. */
   inventoryFacebook?: 'all' | 'not' | 'listed';
@@ -192,11 +193,11 @@ export const DEFAULT_SIGNATURE = [
 
 export const DEFAULT_SETTINGS: Settings = {
   name: 'Byron Green',
-  dealership: 'Shoals Outdoor Sports',
-  location: 'Florence, Alabama (the Shoals)',
-  sells: 'powersports and outdoor equipment: ATVs, side-by-sides (UTVs), boats and outboard motors, trailers and riding mowers',
+  dealership: 'Singing River Toyota',
+  location: 'Tuscumbia, Alabama (the Shoals)',
+  sells: 'new Toyota cars, trucks and SUVs, and used and certified vehicles of every make',
   phone: '(256) 762-0959',
-  email: 'byrong@shoalsoutdoorsports.com',
+  email: '',
   emailApp: 'outlook-app',
   draftTexts: false,
   signature: '',
@@ -204,6 +205,5 @@ export const DEFAULT_SETTINGS: Settings = {
   voicemail: 'connect',
   dialDelaySeconds: 5,
   followUpDays: 2,
-  inventoryPage: '/Inventory/All-Inventory-In-Stock',
-  inventoryLocation: 'Shoals Outdoor Sports - Florence',
+  inventoryLocation: '',
 };

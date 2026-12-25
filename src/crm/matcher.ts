@@ -1,4 +1,3 @@
-import type { Card } from '../training/engine';
 import { completeFor } from './ai';
 import { allUnits, money, toVehicleRef, type Unit } from './inventory';
 import type { Customer, Settings, VehicleRef } from './types';
@@ -7,7 +6,7 @@ import type { Customer, Settings, VehicleRef } from './types';
  * FIND THE RIGHT UNIT: from the customer interview (what they'll use it for,
  * riders, budget), Claude picks the 3 in-stock units that fit best, with a
  * plain reason for each. Claude only sees one line per model from the live
- * inventory (with the key specs from the Bootcamp data), never the customer's
+ * inventory, never the customer's
  * name or number.
  */
 export interface Needs {
@@ -23,75 +22,49 @@ export interface Match {
   picks: { v: VehicleRef; reason: string; inStock: number }[];
 }
 
-export const USE_TAGS = ['Hunting', 'Farm / work', 'Trail riding', 'Family', 'Kids', 'Mud / sport', 'Fishing', 'Lake day', 'Mowing', 'Hauling a trailer'];
+export const USE_TAGS = ['Family', 'Commuting', 'Work truck', 'Towing', 'First car', 'Good on gas', 'Road trips', '3rd row', '4x4 / off-road', 'Student'];
 
-type Group = 'powersports' | 'water' | 'lawn' | 'trailer';
+type Group = 'truck' | 'suv' | 'van' | 'car';
 
-/** What kind of unit this is: its own type and name first, then the listing's category fields. */
+/** What kind of vehicle this is: the website's body type, then its name. */
 export function groupOf(u: Unit): Group {
-  const own = `${u.type ?? ''} ${u.title}`.toLowerCase();
-  const all = `${own} ${String(u.raw.ProductCategory ?? '')} ${JSON.stringify(u.raw.IndustryNameLists ?? '')}`.toLowerCase();
-  for (const t of [own, all]) {
-    if (/\b(atv|utv)\b|side.?by|utility vehicle|ranger|rzr|sportsman|general|xpedition|grizzly|kodiak|wolverine|defender|outlander|maverick|motorcycle|dirt bike|snowmobile|youth/.test(t)) return 'powersports';
-    if (/boat|pontoon|marine|outboard|mercury|bennington|lowe|hurricane|bayliner|caymas|alumacraft/.test(t)) return 'water';
-    if (/mower|mow|zero[- ]turn|lawn|tractor|cub cadet|husqvarna|toro|dewalt|trimmer|blower|chainsaw/.test(t)) return 'lawn';
-    if (/trailer|grey states|big tex|carry-on/.test(t)) return 'trailer';
+  for (const t of [(u.type ?? '').toLowerCase(), u.title.toLowerCase()]) {
+    if (/minivan|\bvans?\b|sienna|odyssey|pacifica|carnival|transit|caravan/.test(t)) return 'van';
+    if (/truck|pickup|\bcab\b|supercrew|tacoma|tundra|f-?[1-3]50|silverado|sierra|\bram\b|ranger|colorado|canyon|frontier|titan|ridgeline|gladiator|maverick/.test(t)) return 'truck';
+    if (/suv|sport utility|crossover|rav4|highlander|4runner|sequoia|land cruiser|venza|corolla cross|bz/.test(t)) return 'suv';
+    if (/sedan|coupe|hatch|convertible|wagon|\bcars?\b/.test(t)) return 'car';
   }
-  return 'powersports';
+  return 'car';
 }
 
-/** Which kinds of units the interview points to (side-by-sides/ATVs if nothing else says so). */
+/** Which kinds the interview points to (everything if nothing says so). */
 export function wantedGroups(n: Needs): Group[] {
-  const t = `${n.use} ${n.tags.join(' ')}`.toLowerCase();
+  const t = `${n.use} ${n.tags.join(' ')} ${n.riders}`.toLowerCase();
   const g: Group[] = [];
-  if (/boat|fish|lake|pontoon|tube|tubing|ski|bass|cruis|river|water|outboard|motor for/.test(t)) g.push('water');
-  if (/mow|lawn|yard|grass|acre.*cut|zero.?turn|trim|blow|chainsaw/.test(t)) g.push('lawn');
-  if (/trailer|haul.*(behind|trailer)|tow (it|a)|flatbed/.test(t) && !/side.?by|atv|utv/.test(t)) g.push('trailer');
-  if (!g.length || /atv|utv|side.?by|four.?wheel|ranger|rzr|sportsman|general|xpedition|hunt|farm|trail|mud|ranch|feed|work|ride/.test(t)) g.push('powersports');
-  return [...new Set(g)];
+  if (/truck|pickup|haul|\btow|trailer|bed\b|farm|job ?site|tacoma|tundra/.test(t)) g.push('truck');
+  if (/suv|crossover|family|kids|3rd row|third row|4x4|awd|off-road|snow|road trip|rav4|highlander|4runner/.test(t)) g.push('suv');
+  if (/\bvan\b|minivan|sienna|3rd row|third row|car ?seats?/.test(t)) g.push('van');
+  if (/commut|first car|student|good on gas|mpg|gas mileage|sedan|\bcar\b|camry|corolla|prius/.test(t)) g.push('car');
+  // Good on gas and commuting also fit the smaller SUVs.
+  if (g.length === 1 && g[0] === 'car') g.push('suv');
+  return g.length ? [...new Set(g)] : ['truck', 'suv', 'van', 'car'];
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/\b(19|20)\d{2}\b|polaris|mercury marine|\(every trim\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
-
-/** Key specs for a unit from the Bootcamp data (seats, width, towing, horsepower…), matched by model name. */
-export function specsFor(u: Unit, bank: Card[]): string {
-  const title = norm(u.title);
-  const facts = new Map<string, string>();
-  const fields: [string, string][] = [
-    ['Seating', 'seats'],
-    ['Seating Capacity', 'holds'],
-    ['Width', 'wide'],
-    ['Towing Capacity', 'tows'],
-    ['Cargo Box Capacity', 'box'],
-    ['Horsepower', 'hp'],
-    ['Power', 'hp'],
-    ['Ground Clearance', 'clearance'],
-    ['Steering', 'EPS'],
-    ['Cutting Width', 'cuts'],
-  ];
-  // The longest bank model name inside this unit's title is the closest match.
-  const best = new Map<string, number>();
-  for (const c of bank) {
-    if (!['Polaris', 'Boats', 'Mercury', 'Mowers'].includes(c.cat)) continue;
-    const name = norm(c.topic);
-    if (name.length < 4 || !` ${title} `.includes(` ${name} `)) continue;
-    const label = fields.find(([f]) => f === c.field)?.[1];
-    if (!label || (best.get(label) ?? 0) > name.length) continue;
-    best.set(label, name.length);
-    const v = label === 'EPS' ? (c.a.startsWith('Yes') ? 'EPS' : 'no EPS') : `${label} ${c.a.replace(/ people| person/, '')}`;
-    facts.set(label, v);
-  }
-  return [...facts.values()].join(', ');
+/** What the website says about it, short. */
+export function specsFor(u: Unit): string {
+  const get = (k: string) => (typeof u.raw[k] === 'string' || typeof u.raw[k] === 'number' ? String(u.raw[k]).trim() : '');
+  return [u.usage, get('drivetrain'), get('engine_description'), u.fuel, get('capacity') && `seats ${get('capacity')}`].filter(Boolean).join(', ').slice(0, 120);
 }
 
 /** One line per model (with how many are in stock), the right kinds only, small enough to send. */
-export function candidates(units: Unit[], needs: Needs, bank: Card[], max = 140): { line: string; unit: Unit; count: number }[] {
+export function candidates(units: Unit[], needs: Needs, max = 140): { line: string; unit: Unit; count: number }[] {
   const groups = wantedGroups(needs);
   // If none of that kind is on the lot, look at everything: the closest is still worth showing.
   const pool = units.some((u) => groups.includes(groupOf(u))) ? units.filter((u) => groups.includes(groupOf(u))) : units;
   const byModel = new Map<string, { unit: Unit; count: number }>();
   for (const u of pool) {
-    const key = `${u.title}|${u.condition ?? ''}`.toLowerCase();
+    // New ones of the same model and trim are one line; every used one is its own.
+    const key = /^new$/i.test(u.condition ?? '') ? u.title.toLowerCase() : u.id;
     const cur = byModel.get(key);
     if (cur) cur.count++;
     else byModel.set(key, { unit: u, count: 1 });
@@ -110,7 +83,7 @@ export function candidates(units: Unit[], needs: Needs, bank: Card[], max = 140)
   }
   return list.map((x, i) => {
     const u = x.unit;
-    const specs = specsFor(u, bank);
+    const specs = specsFor(u);
     const line = [`U${i + 1}`, u.title, [u.type, u.condition].filter(Boolean).join(', '), u.price ? money(u.price) : '', specs, x.count > 1 ? `${x.count} in stock` : '', u.location ?? '']
       .filter(Boolean)
       .join(' | ');
@@ -119,14 +92,14 @@ export function candidates(units: Unit[], needs: Needs, bank: Card[], max = 140)
 }
 
 export function matchPrompt(s: Settings): string {
-  return `You are the product expert at ${s.dealership || 'the dealership'}, which sells ${s.sells || 'powersports, boats and mowers'}. A salesperson just interviewed a customer at their desk. Pick the THREE in-stock units that come CLOSEST to what this customer wants to accomplish. The perfect unit often isn't on the lot; always pick the three closest anyway, and say honestly where one falls short.
+  return `You are the product expert at ${s.dealership || 'the dealership'}, which sells ${s.sells || 'cars, trucks and SUVs'}. A salesperson just interviewed a customer at their desk. Pick the THREE in-stock units that come CLOSEST to what this customer wants to accomplish. The perfect unit often isn't on the lot; always pick the three closest anyway, and say honestly where one falls short.
 
 How to pick:
-- Fit the USE first (work, hunting, trails, family, kids, mud/sport, fishing, lake days, mowing), then SIZE (how many riders, trail width, towing and hauling, acreage), then BUDGET only if one is given (prefer within about 15% of it; with no budget, ignore price).
+- Fit the USE first (family, commuting, work, towing, off-road), then SIZE (seats, third row, bed), then BUDGET only if one is given (prefer within about 15% of it; with no budget, ignore price).
 - Only pick units from the list, by their U-number. Never invent a unit or a spec.
 - Three different models, best fit first. When it fits, make it a good / better / best spread.
-- If a 50-inch trail is mentioned, prefer units 50 inches wide or less. For families or more than 2 riders, prefer units that seat enough people.
-- If nothing is a perfect fit, still pick the three closest and name the compromise in the reason (e.g. "seats 2, not 4, but it's the best hauler we have").
+- For more than 5 people, prefer three rows. Never promise a towing number that isn't in the list.
+- If nothing is a perfect fit, still pick the three closest and name the compromise in the reason (e.g. "no third row, but it's the roomiest one in budget").
 - Always return three picks (fewer only if the list has fewer than three).
 
 Answer as JSON:
@@ -162,8 +135,7 @@ export function readPicks(raw: unknown, list: { unit: Unit; count: number }[]): 
 
 export async function findMatches(c: Customer, s: Settings, needs: Needs): Promise<Match> {
   if (!interview(needs)) throw new Error('Tell me what they want to do with it first.');
-  const [units, bank] = await Promise.all([allUnits(s.inventoryPage), import('../training/bank.json').then((m) => (m.default as { cards: Card[] }).cards)]);
-  let list = candidates(units, needs, bank);
+  let list = candidates(await allUnits(), needs);
   if (!list.length) throw new Error('No in-stock units of that kind right now.');
   const system = matchPrompt(s);
   const head = `CUSTOMER INTERVIEW\n${interview(needs)}${c.trade ? `\nTrade: ${c.trade}` : ''}\n\nIN STOCK (one line per model)\n`;

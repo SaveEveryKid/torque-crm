@@ -8,7 +8,7 @@ Byron's personal CRM for selling, built from Torque. It runs on your own Cloudfl
   - next steps and appointments (mark Showed or No-show);
   - the vehicle they're looking at.
 - **Pipeline:** drag customers from New to Contacted, Appointment, Showed, Working deal and Sold.
-- **Inventory:** in-stock units from [Shoals Outdoor Sports](https://www.shoalsoutdoorsports.com/Inventory/All-Inventory-In-Stock). Search, filter and sort them, then attach a unit to a customer.
+- **Inventory:** in-stock vehicles from [Singing River Toyota](https://www.singingrivertoyota.com/used-vehicles/). Search, filter and sort them, then attach a unit to a customer.
 - **Claude:** writes follow-ups (a text and an email) in your voice, using the Three Gates playbook from Torque.
   - It can also reply to a customer's last message, and write appointment confirmation, day-of and no-show texts.
   - You copy and send each one yourself, then click **Mark sent**.
@@ -59,7 +59,7 @@ Everything below is done in the Cloudflare dashboard (dash.cloudflare.com), on t
 
 ## Instagram cross-posting (one time)
 
-Once this is set up, every listing you publish on Facebook Marketplace with the extension is also posted to Instagram (@ridewithbyron): the same watermarked photos and description, plus 5 hashtags. Listings you posted earlier can be copied over from **Facebook → Marketplace → Your listings** (**Copy to Instagram** on each, or **Copy all to Instagram**). Torque posts copies one every 20 minutes at most, 15 a day, even with Facebook closed. Torque never clicks anything on Facebook: it only notices when *you* click Publish.
+Once this is set up, every listing you publish on Facebook Marketplace with the extension is also posted to Instagram (@ridewithbyron): the same photos and description, plus 5 hashtags. Listings you posted earlier can be copied over from **Facebook → Marketplace → Your listings** (**Copy to Instagram** on each, or **Copy all to Instagram**). Torque posts copies one every 20 minutes at most, 15 a day, even with Facebook closed. Torque never clicks anything on Facebook: it only notices when *you* click Publish.
 
 It uses Meta's official Instagram API (with Instagram Login), which is free. You do this once:
 
@@ -85,8 +85,8 @@ It uses Meta's official Instagram API (with Instagram Login), which is free. You
 
 Good to know:
 
-- **Caption:** your Marketplace description exactly as posted, a blank line, then `#polaris`, a model tag (`#polarisranger`, `#polarisrzr`, `#polarisgeneral`, `#polarissportsman`, or `#polaris` again if none fits), `#sxs #florenceal #theshoals`. Any hashtags already in the description are left out, so there are always exactly 5. No website link and no price is ever added.
-- **Photos:** up to 10 per post. Each is fitted inside the shape Instagram allows (4:5 to 1.91:1) by adding white space, never by cropping, so your watermarks are never cut off. Every photo in a post gets the same shape.
+- **Caption:** your Marketplace description exactly as posted, a blank line, then the make, the make and model (`#toyota #toyotatacoma`), `#carsforsale`, `#tuscumbiaal` and `#theshoals`. Any hashtags already in the description are left out, so there are always exactly 5. No website link and no price is ever added.
+- **Photos:** up to 10 per post. Each is fitted inside the shape Instagram allows (4:5 to 1.91:1) by adding white space, never by cropping. Every photo in a post gets the same shape.
 - **Duplicates:** a listing already on Instagram (same Facebook listing, unit or stock number) is skipped when you copy.
 - **Photos on Cloudflare:** kept in your D1 database only until they're posted. While Instagram downloads them they're at a secret, random address that stops working after 24 hours, and they're deleted once posted.
 - **If something goes wrong,** **Settings → Instagram** lists every post (posted, queued, failed) with **Retry**. If Torque can't renew the token, it warns you there; make a new token (step 4) and replace `IG_ACCESS_TOKEN` in Cloudflare.

@@ -23,7 +23,7 @@ Resistance is not a wall; it tells you which gate closed. Go back to that gate. 
 export const NEVER_LIST = `THE NEVER LIST (each one closes a gate). Banned word or phrase → what to do instead:
 - Urgency: "act now", "hurry", "won't last", "lot of interest", "selling fast", "before it's gone" → only a real, verified deadline or availability change from the history.
 - Guilt: "just following up", "checking in", "touching base", "circling back", "reaching out", "I haven't heard back", "you never responded", "are you still interested?", "are you still in the market?" → open with something relevant to their decision, pick up where the conversation stopped, or ask "Did you find something, or are you still comparing?" Never make them explain their silence. Never mention how many times we reached out.
-- Dealership/CRM words: "inquiry", "lead", "prospect", "unit", "your vehicle of interest" → name it the way they would ("the Grizzly you asked about", "that green Defender") and use their first name.
+- Dealership/CRM words: "inquiry", "lead", "prospect", "unit", "your vehicle of interest" → name it the way they would ("the Tacoma you asked about", "that white RAV4") and use their first name.
 - Stiff wording: "regarding", "pertaining to", "per our conversation", "please advise", "at your earliest convenience" → "about", "you mentioned…", "which works better for you?", a specific easy question.
 - Salesy lines: "how can I earn your business?", "what will it take to get you in today?", "let me know if you need anything", "don't hesitate to contact me", "we have a huge selection", "great deals", "unbeatable prices", "great choice", "I'd love to help", "dream car", "hope this finds you well", "valued customer", "vehicle needs" → "What would help you decide?", "Would seeing it in person help?", offer something specific ("Would a quick walkaround video help?"), "You can text me here."
 - Weak filler: "I just wanted to", "hopefully", "obviously", "unfortunately", and "maybe/perhaps/possibly" when we know what we can offer. No emojis. No exclamation points.
@@ -32,11 +32,11 @@ export const NEVER_LIST = `THE NEVER LIST (each one closes a gate). Banned word 
 
 `;
 
-/** What the store sells, so nothing reads like a car lot. */
+/** What the store sells, so drafts talk about the right thing. */
 function sellsLine(w: Writer): string {
   const sells = w.sells?.trim();
   if (!sells) return '';
-  return `\n- ${storeName(w)} sells ${sells}. It is NOT a car dealer: never call what they're shopping for a car, truck, SUV or "vehicle" unless the customer did. Use what they'd call it (an ATV, a side-by-side, a four-wheeler, the boat, the mower, or the model name). They come to see it or ride it, not test drive it.`;
+  return `\n- ${storeName(w)} sells ${sells}. Call what they're shopping for by its model name (the Tacoma, that RAV4), or "it"; never "the unit" or "your vehicle of interest". They come to see it and drive it.`;
 }
 
 /**
@@ -48,14 +48,14 @@ export function businessSection(w: Writer): string {
   if (!b?.company.trim()) return '';
   const who = [b.title.trim(), b.company.trim()].filter(Boolean).join(' at ');
   return `COMMERCIAL / FLEET CUSTOMER: ${who}
-- This is a business buyer, not a retail shopper. They buy machines to get work done for a crew: job sites, right-of-way and line work, grounds, farms, rental fleets.
-- Talk about the work: hauling and towing on the job, moving a crew (the 6-seat Crew models), getting into places a truck can't, durability, uptime, warranty, and how fast ${storeName(w)} handles service and parts.
-- The offer is a quote for one or several units. Never offer to bring a unit out, a demo, a test drive or a ride. Never invent fleet discounts, pricing, commercial terms, financing or availability; offer to put a quote together instead.
+- This is a business buyer, not a retail shopper. They buy vehicles to get work done: crew trucks, service and delivery vehicles, sales and management cars, company fleets.
+- Talk about the work: hauling and towing, moving a crew, cost to run, reliability, uptime, warranty, and how fast ${storeName(w)} handles service and parts.
+- The offer is a quote for one or several vehicles. Never offer to bring a vehicle out, a demo or a test drive. Never invent fleet discounts, pricing, commercial terms, financing or availability; offer to put a quote together instead.
 - Tone: brief, plain and professional, peer to peer. Respect their time. No hype, no emojis, and no weekend-fun angle unless they bring it up.
-- First contact: one line on who you are and the dealership, why you're reaching out to them in particular (their kind of work), then one easy question, such as what they run now or who handles equipment purchases.${
+- First contact: one line on who you are and the dealership, why you're reaching out to them in particular (their kind of work), then one easy question, such as what they run now or who handles vehicle purchases.${
     b.person
       ? ''
-      : `\n- There is no contact person's name: write to the business (no "Hi [name]"), and ask who handles equipment or fleet purchases. Never guess a name.`
+      : `\n- There is no contact person's name: write to the business (no "Hi [name]"), and ask who handles vehicle or fleet purchases. Never guess a name.`
   }
 - Utilities, cities and counties often buy through a bid or procurement process: ask how they buy rather than assuming, and never pressure.
 

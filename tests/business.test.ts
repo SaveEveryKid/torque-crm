@@ -19,7 +19,7 @@ describe('commercial / fleet customers', () => {
     expect(businessSection(writerOf(DEFAULT_SETTINGS, person))).not.toContain('no contact person');
     expect(businessSection(writerOf(DEFAULT_SETTINGS, shop))).toContain("There is no contact person's name: write to the business");
     expect(businessSection(writerOf(DEFAULT_SETTINGS, retail))).toBe('');
-    expect(businessSection(writerOf(DEFAULT_SETTINGS, person))).toContain('Never offer to bring a unit out, a demo');
+    expect(businessSection(writerOf(DEFAULT_SETTINGS, person))).toContain('Never offer to bring a vehicle out, a demo');
     expect(businessSection(writerOf(DEFAULT_SETTINGS, person))).not.toMatch(/demo unit brought/);
   });
 
@@ -46,11 +46,11 @@ describe('business drafts: quotes only, and the store is where it is', () => {
   const rule = businessSection(writerOf(DEFAULT_SETTINGS, blankCustomer({ company: 'Summit Equipment Rental' })));
   const draft = (emailBody: string) => ({ skip: false, skipReason: null, text: null, emailSubject: 'Polaris UTVs', emailBody, why: 'x' });
   const check = (body: string) => checkDraft(draft(body), { text: false, email: true }, rule, toRecord(blankCustomer({ company: 'Summit' }), 'Byron Green'));
-  it('a draft that offers to bring a unit out is sent back to Claude', () => {
+  it('a draft that offers to bring a vehicle out is sent back to Claude', () => {
     const bad = "Martin, I'm Byron at Shoals Outdoor Sports. I'd like to bring a unit out so your crew can try it on the work you actually do. Who handles equipment purchases on your side?";
-    expect(check(bad)).toContain('email offers to bring a unit out or a demo; the only offer is a quote');
+    expect(check(bad)).toContain('email offers to bring a vehicle out or a demo; the only offer is a quote');
     expect(check('Happy to set up a demo for your team.').length).toBeGreaterThan(0);
-    expect(check('Could I bring a couple of RANGERs by next week?').length).toBeGreaterThan(0);
+    expect(check('Could I bring a couple of Tundras by next week?').length).toBeGreaterThan(0);
     expect(check('I can put a quote together for one unit or several. Who handles equipment purchases there?').filter((w) => /demo/.test(w))).toEqual([]);
   });
   it('the store is never called "local": the town is named instead', () => {
@@ -62,7 +62,7 @@ describe('business drafts: quotes only, and the store is where it is', () => {
   });
   it('Claude is told exactly where the store is', () => {
     const ctx = buildCustomerContext(toRecord(blankCustomer({ company: 'Summit', address: 'Nashville, TN' }), 'Byron Green'), { writer: writerOf(DEFAULT_SETTINGS), today: new Date(), canText: false, sent: [] });
-    expect(ctx.sections.map((s) => s.versions[0]).join('\n')).toContain('Store location: Florence, Alabama (the Shoals). Only ever say the store is here');
+    expect(ctx.sections.map((s) => s.versions[0]).join('\n')).toContain('Store location: Tuscumbia, Alabama (the Shoals). Only ever say the store is here');
   });
 });
 

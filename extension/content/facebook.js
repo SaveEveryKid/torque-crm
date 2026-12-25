@@ -37,12 +37,17 @@
     if (unit.make) results.push(await form.setIfPresent(["Make"], unit.make));
     if (unit.model) results.push(await form.setIfPresent(["Model"], unit.model));
     if (unit.price) results.push(await form.setIfPresent(["Price", "Asking price"], String(unit.price)));
-    // Vehicle appearance and details (Powersport): colors and fuel.
-    var outside = C.fbColors(unit.color);
-    if (outside.length) results.push(await form.chooseFromDropdown(["Exterior color"], outside, 4000));
-    else results.push({ field: "Exterior color", skipped: true });
-    results.push(await form.chooseFromDropdown(["Interior color"], [C.INTERIOR_COLOR], 4000));
-    results.push(await form.chooseFromDropdown(["Fuel type"], C.fuelTypes(unit.title), 4000));
+    // Vehicle appearance and details: only what the website says; the rest is left for you.
+    async function pick(labels, choices) {
+      results.push(choices.length ? await form.chooseFromDropdown(labels, choices, 4000) : { field: labels[0], skipped: true });
+    }
+    await pick(["Body style"], C.bodyStyles(unit.body));
+    await pick(["Exterior color"], C.fbColors(unit.color));
+    await pick(["Interior color"], C.fbColors(unit.interior));
+    await pick(["Fuel type"], C.fuelTypes(unit.fuel, unit.title));
+    await pick(["Transmission"], C.transmissions(unit.transmission));
+    // Mileage is never typed in for you or mentioned in the description.
+    if (form.findControl(["Mileage"])) results.push({ field: "Mileage", skipped: true });
     // Location: typed in and the right town clicked in Facebook's suggestions.
     var loc = await form.chooseFromTypeahead(["Location", "Item location"], C.LOCATION);
     loc.field = "Location";
@@ -50,14 +55,13 @@
     // Close any open list before moving on, then type the description once.
     if (document.activeElement && typeof document.activeElement.blur === "function") document.activeElement.blur();
     await utils.sleep(300);
-    results.push(await form.setLongText(["Description", "Describe your item"], unit.description || C.describe(unit.payment, unit.accessories)));
+    results.push(await form.setLongText(["Description", "Describe your item"], unit.description || C.DESCRIPTION));
     return results;
   }
 
   async function photo(index) {
     var response = await send({ type: "GET_PHOTO", index: index });
     if (!response.ok) throw new Error(response.error || "Photo " + (index + 1) + " failed.");
-    if (response.photo.skipped) return null;
     var binary = atob(response.photo.base64);
     var bytes = new Uint8Array(binary.length);
     for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
@@ -86,14 +90,10 @@
       setStatus("filling in " + (state.unit.title || "the unit") + "…");
       var results = await fill(state.unit);
       var files = [];
-      var framed = 0;
       for (var i = 0; i < state.unit.photos.length; i += 1) {
-        setStatus("adding watermarks: photo " + (i + 1) + " of " + state.unit.photos.length + "…");
-        var f = await photo(i);
-        if (f) files.push(f);
-        else framed += 1;
+        setStatus("adding photo " + (i + 1) + " of " + state.unit.photos.length + "…");
+        files.push(await photo(i));
       }
-      if (!files.length) throw new Error("Every photo has the store's branded frame, so none were used. Pick a Florence unit or add photos by hand.");
       await form.uploadFiles(files);
       var described = form.findControl(["Description", "Describe your item"]);
       await send({ type: "LISTING_COMPLETE", description: described && typeof described.value === "string" ? described.value : "" });
@@ -101,10 +101,9 @@
       var missed = results.filter(function (r) { return r.skipped; }).map(function (r) { return r.field; });
       var loc = results.find(function (r) { return r.field === "Location"; });
       setStatus(
-        "draft filled with " + files.length + " watermarked photos." +
-          (framed ? " Left out " + framed + " photo" + (framed === 1 ? "" : "s") + " with the store's branded frame." : "") +
+        "draft filled with " + files.length + " photos." +
           (missed.length ? " Fill in by hand: " + missed.join(", ") + "." : "") +
-          (loc && loc.picked === false ? " Pick Florence, Alabama in the location list." : "") +
+          (loc && loc.picked === false ? " Pick Tuscumbia, Alabama in the location list." : "") +
           " Check everything, then click Next / Publish yourself. When you publish, it's also posted to Instagram."
       );
     } catch (error) {

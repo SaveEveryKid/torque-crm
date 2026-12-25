@@ -11,7 +11,7 @@
    * (background.js opens it in a background tab) and queued in Torque, which
    * posts them to Instagram one at a time (20 minutes apart at most, 15 a
    * day), even after this tab is closed. Listings already on Instagram are
-   * skipped. The photos are already watermarked: they're not stamped again.
+   * skipped.
    * Nothing on Facebook is ever clicked.
    */
   if (window.__torqueSelling) return;

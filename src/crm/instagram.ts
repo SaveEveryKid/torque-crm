@@ -2,13 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { findDuplicate, fitInside, IG_MAX_PHOTOS, igFrame } from '../../worker/igRules';
 import { matchUnit } from './chatLeads';
 import { allUnits, type Unit } from './inventory';
-import { getSettings } from './store';
 
 /**
  * INSTAGRAM CROSS-POSTING (@ridewithbyron). The extension hands this page a
  * listing (through content/crm-bridge.js), and this page:
  *  - pads every photo to one shape Instagram allows (4:5 to 1.91:1), adding
- *    white space and never cropping, so the watermarks are never cut off;
+ *    white space and never cropping;
  *  - sends the photos and the Marketplace description to Torque's server,
  *    which builds the caption (5 hashtags) and posts through Instagram's
  *    official API (worker/instagram.ts).
@@ -141,8 +140,7 @@ export async function padPhotos(photos: Blob[]): Promise<string[]> {
 async function unitFor(title: string): Promise<Unit | null> {
   if (!title.trim()) return null;
   try {
-    const s = await getSettings();
-    const units = await Promise.race([allUnits(s.inventoryPage), new Promise<Unit[]>((_, no) => setTimeout(() => no(new Error('slow')), 12000))]);
+    const units = await Promise.race([allUnits(), new Promise<Unit[]>((_, no) => setTimeout(() => no(new Error('slow')), 12000))]);
     return matchUnit(title, units);
   } catch {
     return null;

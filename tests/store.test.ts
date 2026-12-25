@@ -5,14 +5,13 @@ import { shortVehicle } from '../src/core/analysis/opener';
 import { DEFAULT_SETTINGS } from '../src/crm/types';
 import { writerOf } from '../src/crm/ai';
 
-describe('Claude knows this is a powersports store', () => {
+describe('Claude knows this is a Toyota store', () => {
   const w = writerOf(DEFAULT_SETTINGS);
 
-  it('says what the store sells and never uses car examples', () => {
+  it('says what the store sells and never talks powersports', () => {
     for (const p of [systemPrompt(w), replyPrompt(w)]) {
-      expect(p).toMatch(/Shoals Outdoor Sports sells powersports/);
-      expect(p).toMatch(/NOT a car dealer/);
-      expect(p).not.toMatch(/Tundra|Sierra|Tacoma|RAV4|Denali|looking at trucks|come drive it/);
+      expect(p).toMatch(/Singing River Toyota sells new Toyota/);
+      expect(p).not.toMatch(/ATV|side-by-side|four-wheeler|Polaris|Shoals Outdoor/i);
     }
   });
 

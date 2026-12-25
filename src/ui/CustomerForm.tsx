@@ -76,7 +76,7 @@ export function CustomerForm({ customer, onClose, onSaved }: { customer?: Custom
         </label>
         <label className="field full">
           Looking for
-          <input value={c.interest} onChange={(e) => set('interest', e.target.value)} placeholder="e.g. side-by-side for hunting, under $15k" />
+          <input value={c.interest} onChange={(e) => set('interest', e.target.value)} placeholder="e.g. used Tacoma, under $30k" />
         </label>
         <label className="field">
           Trade

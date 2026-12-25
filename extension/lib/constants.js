@@ -4,45 +4,9 @@
   var root = typeof self !== "undefined" ? self : window;
   var Byron = root.Byron = root.Byron || {};
 
-  // The description on every listing, exactly as written. {payment} is the
-  // monthly payment you type in Torque CRM (from your grid); that line is left
-  // out when there's none. {accessories} is the unit's accessories and total
-  // as equipped (from Torque CRM), left out when it has none.
-  // Less is more: the hook in the first two lines (what buyers see before
-  // "See more"), the details underneath. Torque CRM normally sends its own
-  // description (same layout); this is the fallback.
-  var description = [
-    "NO DEALER FEES · Est. monthly payments of {payment}* · In stock in Florence",
-    "Message me for out-the-door price.",
-    "",
-    "{accessories}",
-    "",
-    "Byron Green · Shoals Outdoor Sports",
-    "",
-    "*With approved credit. Estimated payment; actual rate, term, down payment and payment depend on credit approval."
-  ].join("\n");
-
-  /** The description for one unit: its monthly payment and accessories filled in. */
-  function describe(payment, accessories) {
-    var p = Number(payment);
-    var lines = description.split("\n");
-    if (!(p > 0)) {
-      // No payment: none in the hook, and no disclosure for it.
-      lines = lines.map(function (l) { return l.replace(" · Est. monthly payments of {payment}*", ""); });
-      var d = lines.findIndex(function (l) { return l.indexOf("*With approved credit") === 0; });
-      if (d > 0) lines.splice(d - 1, 2);
-    }
-    var block = String(accessories || "").trim();
-    var at = lines.indexOf("{accessories}");
-    if (!block) lines.splice(at, lines[at + 1] === "" ? 2 : 1);
-    return lines.join("\n").replace("{payment}", p > 0 ? money(p) : "").replace("{accessories}", function () { return block; });
-  }
-
-  /** $100, $99.50, $1,250: the payment exactly as typed. */
-  function money(p) {
-    var whole = Math.abs(p - Math.round(p)) < 0.005;
-    return "$" + (whole ? Math.round(p).toLocaleString("en-US") : p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-  }
+  // Used only if Torque CRM didn't send a description (it always does: the
+  // text you see in the List window).
+  var description = "Number one in customer service in my area.\nInbox me for details or a test drive!";
 
   /**
    * The unit's color (as the website names it: "Stealth Gray", "Sage Green",
@@ -71,38 +35,63 @@
     return [];
   }
 
-  /** Fuel type choices for a unit, best first (electric for the Kinetic and other EVs). */
-  function fuelTypes(title) {
-    return /kinetic|electric|\bev\b/i.test(String(title || "")) ? ["Electric"] : ["Gasoline", "Gas", "Petrol"];
+  /** Facebook's fuel choices for what the website says ("Gasoline Fuel", "Hybrid Fuel"…), best first. */
+  function fuelTypes(fuel, title) {
+    var t = String(fuel || "") + " " + String(title || "");
+    if (/plug.?in|phev|prime\b/i.test(t)) return ["Plug-in hybrid", "Hybrid"];
+    if (/hybrid/i.test(t)) return ["Hybrid"];
+    if (/diesel/i.test(t)) return ["Diesel"];
+    if (/electric|\bbev\b|\bev\b|bz4x/i.test(t)) return ["Electric"];
+    if (/flex|e85/i.test(t)) return ["Flex"];
+    return /gas|unleaded/i.test(String(fuel || "")) ? ["Gasoline", "Gas", "Petrol"] : [];
+  }
+
+  /** Facebook's body style choices for the website's body type; [] when there's no telling. */
+  function bodyStyles(body) {
+    var b = String(body || "");
+    if (/truck|pickup|crew cab|double cab|supercrew|\bcab\b/i.test(b)) return ["Truck"];
+    if (/suv|sport utility|crossover/i.test(b)) return ["SUV"];
+    if (/minivan|\bvan\b/i.test(b)) return ["Minivan"];
+    if (/hatch/i.test(b)) return ["Hatchback"];
+    if (/wagon/i.test(b)) return ["Wagon"];
+    if (/convertible|roadster/i.test(b)) return ["Convertible"];
+    if (/coupe/i.test(b)) return ["Coupe"];
+    if (/sedan/i.test(b)) return ["Sedan"];
+    return [];
+  }
+
+  /** Automatic (CVTs too) or manual; [] when the website doesn't say. */
+  function transmissions(t) {
+    if (/manual/i.test(t || "") && !/auto/i.test(t || "")) return ["Manual transmission", "Manual"];
+    return /auto|cvt|variable|dct|dual.?clutch/i.test(t || "") ? ["Automatic transmission", "Automatic"] : [];
   }
 
   Byron.constants = {
     FACEBOOK_CREATE_URL: "https://www.facebook.com/marketplace/create/vehicle",
     DESCRIPTION: description,
-    describe: describe,
-    LOCATION: "Florence, Alabama",
-    VEHICLE_TYPE: "Powersport",
-    // Facebook's color lists only have plain colors; the seats on these are black.
-    INTERIOR_COLOR: "Black",
+    LOCATION: "Tuscumbia, Alabama",
+    VEHICLE_TYPE: "Car/Truck",
     fbColors: fbColors,
     fuelTypes: fuelTypes,
+    bodyStyles: bodyStyles,
+    transmissions: transmissions,
     // Facebook takes up to 20 photos on a vehicle listing.
     MAX_PHOTOS: 20,
     // Where Torque CRM runs (the only pages allowed to start a listing).
     CRM_ORIGINS: ["https://torque-crm.byrongreen2012.workers.dev", "http://127.0.0.1:8788", "http://localhost:5180"],
-    // Photo hosts (the dealer's DX1 image servers).
-    PHOTO_HOST: /(^|\.)dx1app\.com$/i,
+    // Photo hosts (the dealer's image servers).
+    PHOTO_HOST: /(^|\.)(carscommerce\.inc|dealerinspire\.com)$/i,
     LISTING_STATE_KEY: "torqueMarketplaceListing",
     // Every unit sent to Facebook (id → when, title), so Torque CRM can mark it Listed.
     LISTED_KEY: "torqueListedUnits",
-    VERSION: "0.17.0",
+    VERSION: "0.18.0",
     // OfferUp: the same unit, photos and description on offerup.com's own posting page.
     OFFERUP: {
       // The posting form opens over OfferUp's home page (Post → Sell an item); offerup.com/post only says "update your app".
       POST_URL: "https://offerup.com/",
       // OfferUp takes fewer photos than Facebook; the first ones you chose are used.
       MAX_PHOTOS: 12,
-      ZIP: "35634",
+      ZIP: "35674",
       LISTED_KEY: "torqueOfferUpListed"
     },
     // eBay Motors: a local classified ad from your own eBay account. The listing starts on
@@ -111,27 +100,9 @@
       POST_URL: "https://www.ebay.com/sl/prelist/suggest",
       MAX_PHOTOS: 24,
       TITLE_MAX: 80,
-      ZIP: "35634",
+      ZIP: "35674",
       LISTED_KEY: "torqueEbayListed"
     },
-    // ALL THAT GOES ON THE PHOTOS (0.16.0): Byron's badge (store logo +
-    // "Byron Green 256-762-0959") bottom-right and the payment top-left, both
-    // see-through so the unit stays the star. Made for Byron's own clean
-    // photos; on a dealer photo, a mark that would sit on the store's logo
-    // takes the other corner on that side. No Call Byron, no added store logo.
-    WATERMARKS: [
-      { file: "watermarks/byron-badge.png", width: 0.3, corner: "bottom-right", opacity: 0.6 }
-    ],
-    // "EST. MONTHLY PAYMENTS OF / $520* / *WITH APPROVED CREDIT": drawn by
-    // Torque CRM for each listing (the amount you type), top-left.
-    PAYMENT_MARK: { width: 0.3, corner: "top-left", opacity: 0.8 },
-    STORE_LOGO_CORNER: "bottom-right",
-    // A small grey copy of the store's logo, used to find which corner it's in.
-    STORE_LOGO_TEMPLATE: "lib/store-logo.png",
-    // The full-colour Shoals Outdoor Sports logo. No longer added to photos
-    // (the badge carries it).
-    STORE_LOGO: { file: "watermarks/store-logo.png", width: 0.21, portraitWidth: 0.3, margin: 0.03 },
-    ADD_STORE_LOGO: false,
     // Instagram: the same listing, posted by Torque (Settings → Instagram). Up to 10 photos;
     // Facebook's copies of your photos come from its image servers (fbcdn.net).
     INSTAGRAM: {

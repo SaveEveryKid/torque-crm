@@ -205,7 +205,13 @@ export async function deleteTask(id: string, taskId: string): Promise<void> {
 const OLD_DEFAULT_SIGNATURE = 'Byron Green\nShoals Outdoor Sports\n(256) 762-0959\nbyrong@shoalsoutdoorsports.com';
 
 export async function getSettings(): Promise<Settings> {
-  const s: Settings = { ...DEFAULT_SETTINGS, ...((await kv.get(SETTINGS))[SETTINGS] as Partial<Settings> | undefined) };
+  const saved = (await kv.get(SETTINGS))[SETTINGS] as Partial<Settings> | undefined;
+  const s: Settings = { ...DEFAULT_SETTINGS, ...saved };
+  // Settings saved at the last store: everything about the store starts over (your name, phone and how you work stay).
+  if (saved?.dealership === 'Shoals Outdoor Sports') {
+    const { dealership, location, sells, email, inventoryLocation } = DEFAULT_SETTINGS;
+    Object.assign(s, { dealership, location, sells, email, inventoryLocation });
+  }
   // No signature from Torque: Outlook adds yours. The ones Torque used to add are dropped.
   if (s.signature === OLD_DEFAULT_SIGNATURE || s.signature.trim() === DEFAULT_SIGNATURE) return { ...s, signature: '' };
   return s;

@@ -1,17 +1,16 @@
 "use strict";
 
-importScripts("lib/constants.js", "lib/utils.js", "lib/watermark.js");
+importScripts("lib/constants.js", "lib/utils.js", "lib/photo.js");
 
 var Byron = self.Byron;
 var C = Byron.constants;
 var photoCache = new Map();
-var marksPromise = null;
 
 /**
  * TORQUE MARKETPLACE LISTER: Torque CRM (Inventory → List on Marketplace)
  * hands a unit over through content/crm-bridge.js; this opens Facebook's
  * vehicle form, and content/facebook.js fills it and uploads the photos,
- * each with the three watermarks drawn on. Nothing is ever published: you
+ * with nothing drawn on them. Nothing is ever published: you
  * review it on Facebook and click Publish yourself. When you do, the same
  * listing goes to Instagram through Torque (see INSTAGRAM below).
  */
@@ -32,33 +31,6 @@ function storage() {
 async function getState() {
   var r = await storage().get(C.LISTING_STATE_KEY);
   return r[C.LISTING_STATE_KEY] || null;
-}
-
-function loadMarks() {
-  marksPromise = marksPromise || Promise.all(C.WATERMARKS.map(async function (spec) {
-    var res = await fetch(chrome.runtime.getURL(spec.file));
-    if (!res.ok) throw new Error("Watermark " + spec.file + " is missing from the extension.");
-    return { spec: spec, bitmap: await createImageBitmap(await res.blob()) };
-  })).catch(function (e) { marksPromise = null; throw e; });
-  return marksPromise;
-}
-
-var logoPromise = null;
-/** The store-logo template at the sizes it's searched for (to find which corner the logo is in). */
-function loadLogo() {
-  logoPromise = logoPromise || (async function () {
-    var res = await fetch(chrome.runtime.getURL(C.STORE_LOGO_TEMPLATE));
-    if (!res.ok) return null;
-    // The store logo is only drawn when ADD_STORE_LOGO is on (it's off: the badge carries it).
-    var full = C.ADD_STORE_LOGO ? await fetch(chrome.runtime.getURL(C.STORE_LOGO.file)).catch(function () { return null; }) : null;
-    return {
-      templates: Byron.watermark.logoTemplates(await createImageBitmap(await res.blob())),
-      usualCorner: C.STORE_LOGO_CORNER,
-      bitmap: full && full.ok ? await createImageBitmap(await full.blob()) : null,
-      spec: C.STORE_LOGO
-    };
-  })().catch(function () { logoPromise = null; return null; });
-  return logoPromise;
 }
 
 /** Units sent to Facebook from this browser (kept even if Torque CRM missed the reply). */
@@ -103,24 +75,6 @@ async function rememberListed(unit) {
   await chrome.storage.local.set({ [C.LISTED_KEY]: all });
 }
 
-/** The payment watermark Torque CRM drew (a PNG), or null. */
-function validMark(dataUrl) {
-  if (typeof dataUrl !== "string" || dataUrl.indexOf("data:image/png;base64,") !== 0) return null;
-  if (dataUrl.length > 4 * 1024 * 1024) throw new Error("The payment watermark is too big.");
-  return dataUrl;
-}
-
-var paymentBitmap = { key: null, promise: null };
-/** The fixed watermarks plus this listing's payment watermark. */
-async function marksFor(state) {
-  var fixed = await loadMarks();
-  if (!state.unit.paymentMark || !C.PAYMENT_MARK) return fixed;
-  if (paymentBitmap.key !== state.runId) {
-    paymentBitmap = { key: state.runId, promise: fetch(state.unit.paymentMark).then(function (r) { return r.blob(); }).then(createImageBitmap) };
-  }
-  return fixed.concat([{ spec: C.PAYMENT_MARK, bitmap: await paymentBitmap.promise }]);
-}
-
 /** Checks what Torque CRM sent: a real unit, with photos from the dealer's image servers. */
 function validUnit(u, maxPhotos, site) {
   maxPhotos = maxPhotos || C.MAX_PHOTOS;
@@ -150,12 +104,13 @@ function validUnit(u, maxPhotos, site) {
     make: String(u.make || "").slice(0, 60),
     model: String(u.model || "").slice(0, 80),
     price: u.price == null ? null : Math.round(Number(u.price)) || null,
-    payment: Number(u.payment) > 0 ? Math.min(Number(u.payment), 100000) : null,
-    paymentMark: validMark(u.paymentMark),
-    accessories: typeof u.accessories === "string" ? u.accessories.slice(0, 3000) : "",
     description: typeof u.description === "string" ? u.description.slice(0, 9000) : "",
     title: String(u.title || "").slice(0, 120),
     color: String(u.color || "").slice(0, 60),
+    interior: String(u.interior || "").slice(0, 60),
+    fuel: String(u.fuel || "").slice(0, 60),
+    body: String(u.body || "").slice(0, 60),
+    transmission: String(u.transmission || "").slice(0, 80),
     condition: /used|pre/i.test(String(u.condition || "")) ? "Used" : "New",
     stock: String(u.stock || "").slice(0, 40),
     vin: String(u.vin || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 20),
@@ -181,7 +136,7 @@ async function clearUploads() {
   if (old.length) await chrome.storage.local.remove(old);
 }
 
-async function stampedPhoto(state, index) {
+async function listingPhoto(state, index) {
   var url = state.unit.photos[index];
   if (!url) throw new Error("Photo " + (index + 1) + " is missing.");
   var key = state.runId + ":" + index;
@@ -194,12 +149,7 @@ async function stampedPhoto(state, index) {
   }
   var res = await fetch(url, own ? {} : { credentials: "omit", cache: "no-store" });
   if (!res.ok) throw new Error("Photo " + (index + 1) + " couldn't be downloaded (" + res.status + ").");
-  var out = await Byron.watermark.stamp(await res.arrayBuffer(), res.headers.get("content-type"), await marksFor(state), 0.92, await loadLogo());
-  // The store's branded frame: left out, never stamped over.
-  if (!out) {
-    photoCache.set(key, { skipped: true });
-    return { skipped: true };
-  }
+  var out = await Byron.photo.plain(await res.arrayBuffer(), res.headers.get("content-type"), 0.92);
   var result = { base64: arrayBufferToBase64(out.buffer), mime: out.mime, filename: "unit-photo-" + String(index + 1).padStart(2, "0") + ".jpg" };
   photoCache.set(key, result);
   return result;
@@ -247,7 +197,7 @@ function saveChatInTorque(lead) {
 }
 
 /*
- * INSTAGRAM. When a Facebook draft is filled, its watermarked photos (the
+ * INSTAGRAM. When a Facebook draft is filled, its photos (the
  * first 10) and description are held here until you click Publish on
  * Facebook (content/facebook.js watches for that click; it never clicks
  * anything), or for 2 hours. Then they go to Torque, which posts them to
@@ -260,7 +210,7 @@ var IG_HOLD_MS = 2 * 60 * 60 * 1000;
 async function holdForInstagram(state, description) {
   var photos = [];
   for (var i = 0; i < state.unit.photos.length && photos.length < C.INSTAGRAM.MAX_PHOTOS; i += 1) {
-    var p = await stampedPhoto(state, i).catch(function () { return null; });
+    var p = await listingPhoto(state, i).catch(function () { return null; });
     if (p && !p.skipped) photos.push({ base64: p.base64, mime: p.mime });
   }
   if (!photos.length) return;
@@ -272,7 +222,7 @@ async function holdForInstagram(state, description) {
       title: unit.title,
       unitId: unit.id,
       stock: unit.stock,
-      description: description || unit.description || C.describe(unit.payment, unit.accessories),
+      description: description || unit.description || C.DESCRIPTION,
       photos: photos
     }
   });
@@ -378,7 +328,7 @@ async function readListing(id) {
   }
 }
 
-/** Facebook's own copies of the photos (already watermarked when you listed it: not stamped again). */
+/** Facebook's own copies of the photos. */
 async function downloadFacebookPhoto(url) {
   var u = new URL(url);
   if (u.protocol !== "https:" || !C.INSTAGRAM.FB_PHOTO_HOST.test(u.hostname)) throw new Error("A photo isn't from Facebook's image servers: " + u.hostname);
@@ -409,11 +359,6 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
 
       // Torque CRM asks what a listing will look like (for its preview).
       if (message.type === "PING") {
-        var marks = await Promise.all(C.WATERMARKS.map(async function (spec) {
-          var res = await fetch(chrome.runtime.getURL(spec.file)).catch(function () { return null; });
-          if (!res || !res.ok) return null;
-          return { spec: Byron.watermark.cornerSpec(spec, spec.corner), dataUrl: "data:image/png;base64," + arrayBufferToBase64(await res.arrayBuffer()) };
-        }));
         return sendResponse({
           ok: true,
           version: C.VERSION,
@@ -421,19 +366,17 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
           location: C.LOCATION,
           vehicleType: C.VEHICLE_TYPE,
           maxPhotos: C.MAX_PHOTOS,
-          watermarks: marks.filter(Boolean),
-          paymentSpec: C.PAYMENT_MARK ? Byron.watermark.cornerSpec(C.PAYMENT_MARK, C.PAYMENT_MARK.corner) : null,
+          watermarks: [],
           listed: await getListed(),
           offerup: { maxPhotos: C.OFFERUP.MAX_PHOTOS, listed: await getOfferUpListed() },
           ebay: { maxPhotos: C.EBAY.MAX_PHOTOS, listed: await getEbayListed() },
-          missingWatermarks: marks.some(function (m) { return !m; })
+          missingWatermarks: false
         });
       }
 
       if (message.type === "START_LISTING") {
         var origin = sender.origin || (sender.url && new URL(sender.url).origin);
         if (C.CRM_ORIGINS.indexOf(origin) === -1) throw new Error("Listings can only be started from Torque CRM.");
-        await loadMarks();
         var unit = validUnit(message.unit);
         await saveUploads(unit.uploads);
         delete unit.uploads;
@@ -449,7 +392,6 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
       if (message.type === "START_OFFERUP") {
         var from = sender.origin || (sender.url && new URL(sender.url).origin);
         if (C.CRM_ORIGINS.indexOf(from) === -1) throw new Error("Listings can only be started from Torque CRM.");
-        await loadMarks();
         var item = validUnit(message.unit, C.OFFERUP.MAX_PHOTOS, "OfferUp");
         await saveUploads(item.uploads);
         delete item.uploads;
@@ -465,7 +407,6 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
       if (message.type === "START_EBAY") {
         var asker = sender.origin || (sender.url && new URL(sender.url).origin);
         if (C.CRM_ORIGINS.indexOf(asker) === -1) throw new Error("Listings can only be started from Torque CRM.");
-        await loadMarks();
         var ad = validUnit(message.unit, C.EBAY.MAX_PHOTOS, "eBay");
         await saveUploads(ad.uploads);
         delete ad.uploads;
@@ -509,7 +450,7 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
       if (message.type === "GET_PHOTO") {
         var current = await getState();
         if (!current) throw new Error("The listing expired. Start again from Torque CRM → Inventory.");
-        return sendResponse({ ok: true, photo: await stampedPhoto(current, Number(message.index)) });
+        return sendResponse({ ok: true, photo: await listingPhoto(current, Number(message.index)) });
       }
 
       if (message.type === "LISTING_COMPLETE") {

@@ -1,29 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { readUnit } from '../src/crm/inventory';
+import { readUnit, usefulFacets, type Hit } from '../src/crm/inventory';
 
-describe('a real Shoals Outdoor Sports listing (DX1)', () => {
-  const u = readUnit(JSON.parse(readFileSync(join(__dirname, 'fixtures', 'dx1-hit.json'), 'utf8')));
-  it('reads the photo, the gallery and the website link', () => {
-    expect(u.image).toMatch(/6000000006\.jpg$/);
-    expect(u.photos).toHaveLength(6);
-    expect(u.photos[0]).toBe(u.image);
-    expect(u.url).toBe('https://www.shoalsoutdoorsports.com/dx1inventory/8b3df5b0-d643-46a6-9faf-b4ea0160719b');
-  });
-  it('reads the unit itself; no "0 mi" for a boat', () => {
-    expect(u).toMatchObject({ title: "1978 Alumacraft 16' YAMAHA 1997 35OB", price: 3999, stock: 'H4513A', condition: 'Used', type: 'Boat', usage: null });
-  });
-});
+const VIN = '3GNAXHEV0NS171390';
+export const equinox = {
+  objectID: 'x1', year: 2022, make: 'Chevrolet', model: 'Equinox', trim: 'LS', type: 'Used', body: 'SUVs', price: 14391, msrp: 15261, stock: 'NS171390', vin: VIN,
+  ext_color: 'Silver Ice Metallic', int_color: 'Black', fueltype: 'Gasoline Fuel', miles: 98000, Location: 'Singing River Toyota',
+  thumbnail: `https://vehicle-images.carscommerce.inc/1680-1/${VIN}/thumbnails/large/8c51.webp`,
+  link: `https://www.singingrivertoyota.com/inventory/used-2022-chevrolet-equinox-ls-fwd-4d-sport-utility-${VIN.toLowerCase()}/`,
+} as unknown as Hit;
 
-import { usefulFacets as facetsOf } from '../src/crm/inventory';
-describe('inventory location filter', () => {
-  it('the store (DealershipName) is offered first, as Location', () => {
-    const f = facetsOf({ DealershipName: { 'Shoals Outdoor Sports - Tuscumbia': 330, 'Shoals Outdoor Sports - Florence': 298 }, Condition: { New: 400, Used: 228 } });
-    expect(f.map((x) => [x.name, x.label])).toEqual([
-      ['DealershipName', 'Location'],
-      ['Condition', 'Condition'],
-    ]);
+describe('a Singing River Toyota vehicle', () => {
+  it('reads the vehicle, with the advertised price and retail next to it', () => {
+    expect(readUnit(equinox)).toMatchObject({ title: '2022 Chevrolet Equinox LS', year: '2022', make: 'Chevrolet', model: 'Equinox LS', condition: 'Used', type: 'SUVs', price: 14391, msrp: 15261, stock: 'NS171390', vin: VIN, usage: '98,000 mi', location: 'Singing River Toyota' });
+  });
+  it('uses the full-size photo; the "no photo" picture is not a photo', () => {
+    expect(readUnit(equinox).image).toBe(`https://vehicle-images.carscommerce.inc/1680-1/${VIN}/8c51.webp`);
+    expect(readUnit({ ...equinox, thumbnail: 'https://www.singingrivertoyota.com/wp-content/plugins/x/img/notfound.jpg' } as Hit).photos).toEqual([]);
+  });
+  it('a price that says "Call" falls back to MSRP, or none', () => {
+    expect(readUnit({ ...equinox, price: 'Please call' } as Hit).price).toBe(15261);
+    expect(readUnit({ ...equinox, price: '', msrp: 0 } as Hit).price).toBeNull();
+  });
+  it('filters: new/used, make, model, body and year', () => {
+    expect(usefulFacets({ type: { New: 200, Used: 300 }, make: { Toyota: 9, Kia: 2 }, year: { '2021': 1, '2026': 4 }, ext_color: { Red: 1, Blue: 2 } }).map((f) => [f.name, f.label])).toEqual([['type', 'New / used'], ['make', 'Make'], ['year', 'Year']]);
   });
 });
 
@@ -31,7 +30,7 @@ describe('Refresh: what changed on the website', async () => {
   const { diffInventory, snapshotOf } = await import('../src/crm/inventory');
   const unit = (id: string, price: number | null) => ({ id, title: `Unit ${id}`, stock: `S${id}`, price }) as never;
   it('finds new units, units gone from the website and price changes', () => {
-    const before = snapshotOf([unit('a', 5699), unit('b', 11999), unit('c', 7499)], 'Shoals Outdoor Sports - Florence');
+    const before = snapshotOf([unit('a', 5699), unit('b', 11999), unit('c', 7499)], 'Singing River Toyota');
     const c = diffInventory(before, [unit('a', 5699), unit('b', 11499), unit('d', 3999)])!;
     expect(c.added.map((u: { id: string }) => u.id)).toEqual(['d']);
     expect(c.gone.map((g) => g.id)).toEqual(['c']);
@@ -66,31 +65,24 @@ describe('Inventory: only units not on Facebook yet', async () => {
 
 describe('eBay', async () => {
   const { whereListed } = await import('../src/pages/Inventory');
-  const { milesOf } = await import('../src/crm/lister');
   it('the inventory header says where units are (and are not) listed, eBay included', () => {
     expect(whereListed('all', 'all', 'not')).toBe('not on eBay yet');
     expect(whereListed('listed', 'all', 'not')).toBe('on Facebook, not on eBay yet');
     expect(whereListed('all', 'all')).toBe('units');
   });
-  it('miles for eBay: from the odometer, 0 on a new unit without one', () => {
-    expect(milesOf({ usage: '1,234 mi', condition: 'Used' })).toBe(1234);
-    expect(milesOf({ usage: null, condition: 'New' })).toBe(0);
-    expect(milesOf({ usage: '35 hrs', condition: 'Used' })).toBeNull();
-  });
 });
 
 describe('custom units (not on the website yet)', async () => {
   const { toUnit, isCustom, matchesSearch, newCustomId } = await import('../src/crm/customUnits');
-  const { toListing, milesOf } = await import('../src/crm/lister');
+  const { toListing } = await import('../src/crm/lister');
   const c = { id: newCustomId(), year: '2027', make: 'Polaris', model: 'Ranger 500', condition: 'New' as const, type: 'Regular Cab', color: 'Stealth Gray', price: 9999, msrp: null, stock: '', vin: '', miles: null, about: 'Work-ready mid-size UTV.', createdAt: '2026-11-19T00:00:00Z' };
   it('becomes an inventory unit you can list (photos come from Add your own photos)', () => {
-    const u = toUnit(c, 'Shoals Outdoor Sports - Florence');
+    const u = toUnit(c, 'Singing River Toyota');
     expect(isCustom(u)).toBe(true);
     expect(u.title).toBe('2027 Polaris Ranger 500');
     expect(u.photos).toEqual([]);
     expect((u.raw as unknown as { LongDescription: string }).LongDescription).toBe('Work-ready mid-size UTV.');
-    expect(milesOf(u)).toBe(0);
-    const l = toListing(u, ['data:image/jpeg;base64,AAAA'], 169, null);
+    const l = toListing(u, ['data:image/jpeg;base64,AAAA'], 'x');
     expect(l.photos).toEqual(['upload:0']);
     expect([l.year, l.make, l.model, l.price, l.color]).toEqual(['2027', 'Polaris', 'Ranger 500', 9999, 'Stealth Gray']);
   });
@@ -102,3 +94,4 @@ describe('custom units (not on the website yet)', async () => {
     expect(matchesSearch(u, '')).toBe(true);
   });
 });
+

@@ -1,4 +1,5 @@
 import { clearCookie, loggedIn, passwordOk, sessionCookie } from './auth';
+import { dealer } from './dealer';
 import { dialerBase, json, type Env } from './env';
 import { MAX_VALUE, PAGE, readRows, writeRows } from './store';
 import { checkSms, incomingSms, sendSms, smsSetup, smsStatus } from './sms';
@@ -16,7 +17,7 @@ import { igApi, igConfigured, igMedia, igTick } from './instagram';
  *   GET    /api/status          what's set up (never the secrets)
  *   POST   /api/dialer/api      → your dialer's /api   (password added here)
  *   POST   /api/dialer/draft    → your dialer's /draft (password added here)
- *   GET    /dealer/Inventory/…  the dealer's inventory page
+ *   POST   /dealer/search       the dealer's inventory (see dealer.ts); GET /dealer/photos for one vehicle's photos
  *   POST   /api/sms/send        send a text (see sms.ts)
  *   POST   /sms/incoming|status SignalWire's texts in and delivery updates (key in the address)
  *   POST   /leads/intake        a lead from RideWithByron.com (signed with LEADS_SECRET, see leads.ts)
@@ -25,7 +26,6 @@ import { igApi, igConfigured, igMedia, igTick } from './instagram';
  */
 const SETUP_PASSWORD = 'Torque CRM has no password yet. Add APP_PASSWORD in Cloudflare (see the README).';
 const SETUP_DB = 'No database yet. Add the D1 database to wrangler.jsonc (see the README).';
-const DEALER = 'https://www.shoalsoutdoorsports.com';
 
 async function login(request: Request, env: Env): Promise<Response> {
   if (!env.APP_PASSWORD) return json(503, { error: SETUP_PASSWORD, setup: true });
@@ -85,20 +85,6 @@ async function dialer(request: Request, env: Env, path: string): Promise<Respons
   return new Response(res.body, { status: res.status, headers: { 'Content-Type': type, 'Cache-Control': 'no-store' } });
 }
 
-/** The dealer's inventory page (GET only, inventory pages only), cached for 15 minutes. */
-async function dealer(request: Request, path: string): Promise<Response> {
-  if (request.method !== 'GET' || !/^\/Inventory\/[\w-]+$/.test(path)) return json(404, { error: 'Only inventory pages.' });
-  const res = await fetch(`${DEALER}${path}`, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-      Accept: 'text/html,application/xhtml+xml',
-      'Accept-Language': 'en-US,en;q=0.9',
-    },
-    cf: { cacheTtl: 900, cacheEverything: true },
-  });
-  return new Response(res.body, { status: res.status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, max-age=300' } });
-}
-
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -127,7 +113,7 @@ export default {
     if (path === '/api/sms/send' && request.method === 'POST') return sendSms(request, env, url.origin);
     if (path === '/api/sms/check') return checkSms(env);
     if (path.startsWith('/api/dialer/')) return dialer(request, env, path.slice('/api/dialer'.length));
-    if (path.startsWith('/dealer/')) return dealer(request, path.slice('/dealer'.length));
+    if (path.startsWith('/dealer/')) return dealer(request, url);
     return json(404, { error: 'Not found.' });
   },
 

@@ -310,7 +310,7 @@ export function quickPlan(text: string, existing: Customer[], opts: ImportOption
 
 export const SAMPLE_CSV =
   'Name,Business Name,Title,Phone Number,Email,Location,Looking For,Notes\r\n' +
-  'John Smith,Smith Farms,Owner,(256) 555-0142,john@example.com,"120 Main St, Florence, AL",Ranger XP 1000,Needs two for the farm crew\r\n' +
+  'John Smith,Smith Farms,Owner,(256) 555-0142,john@example.com,"120 Main St, Florence, AL",Tundra SR5,Needs two for the farm crew\r\n' +
   ',Valley Rentals,,256-555-0187,,"Muscle Shoals, AL",,Main line\r\n';
 
 const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);

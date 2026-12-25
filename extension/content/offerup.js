@@ -3,9 +3,9 @@
 
   /**
    * OFFERUP: Torque CRM (Inventory → List on OfferUp) hands a unit over; this
-   * runs on offerup.com and fills OfferUp's own posting form: your watermarked
+   * runs on offerup.com and fills OfferUp's own posting form: your
    * photos, the title, description and price; picks New or Used; chooses the
-   * Vehicles category; and sets the location to Florence (ZIP 35634). It keeps
+   * Vehicles category; and sets the location to Tuscumbia (ZIP 35674). It keeps
    * watching, so each field is filled as it comes on screen. It opens
    * the form (Post → Sell an item) but never clicks Post item: you check it and
    * post it yourself.
@@ -85,7 +85,6 @@
   async function photoFile(index) {
     var response = await send({ type: "GET_PHOTO", index: index });
     if (!response.ok) throw new Error(response.error || "Photo " + (index + 1) + " failed.");
-    if (response.photo.skipped) return null;
     var binary = atob(response.photo.base64);
     var bytes = new Uint8Array(binary.length);
     for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
@@ -177,7 +176,7 @@
 
   /**
    * Category → Vehicles, then the closest kind of vehicle if OfferUp asks
-   * (boats, trailers, otherwise powersports). Tried once; anything it can't
+   * (cars and trucks). Tried once; anything it can't
    * find is left for you.
    */
   async function chooseCategory(unit) {
@@ -188,17 +187,13 @@
     if (!top) { pressEscape(); return "missed"; }
     form.fullClick(top.closest("button, [role=option], [role=menuitem], li") || top);
     await Byron.utils.sleep(700);
-    var t = (unit.title || "").toLowerCase();
-    var kinds = /boat|pontoon|bennington|outboard|mercury/.test(t) ? ["Boats & marine", "Boats & Marine", "Boats"]
-      : /trailer/.test(t) ? ["Trailers", "Trailer"]
-      : /motorcycle|crf|dirt bike/.test(t) ? ["Motorcycles", "Powersport vehicles", "Powersports"]
-      : ["Powersport vehicles", "Powersports vehicles", "Powersports", "ATVs, UTVs & golf carts", "Motorcycles"];
+    var kinds = ["Cars & trucks", "Cars & Trucks", "Cars and trucks", "Cars"];
     var sub = firstClickable(kinds);
     if (sub) { form.fullClick(sub.closest("button, [role=option], [role=menuitem], li") || sub); return "Vehicles › " + norm(sub.textContent); }
     return "Vehicles";
   }
 
-  /** Location → Set location → ZIP 35634 → the confirm button. Tried once. */
+  /** Location → Set location → ZIP 35674 → the confirm button. Tried once. */
   async function setLocation() {
     var opener = clickable("Set location");
     if (!opener) return null;
@@ -271,15 +266,15 @@
     started = true;
 
     var unit = state.unit;
-    var description = unit.description || C.describe(unit.payment, unit.accessories);
+    var description = unit.description || C.DESCRIPTION;
     var fields = [
-      { key: "photos", name: "Photos", value: unit.photos.length + " watermarked photos", manual: false },
+      { key: "photos", name: "Photos", value: unit.photos.length + " photos", manual: false },
       { key: "title", name: "Title", value: unit.title, labels: ["Title", "What are you selling", "Item title", "Add a title"] },
       { key: "description", name: "Description", value: description, labels: ["Description", "Describe your item", "Add a description"] },
       { key: "price", name: "Price", value: unit.price ? String(unit.price) : "", labels: ["Price", "Set a price"] },
       { key: "condition", name: "Condition", value: unit.condition === "Used" ? "Used" : "New", choice: true },
       { key: "category", name: "Category", value: "Vehicles", choice: true },
-      { key: "location", name: "Location", value: "Florence, AL " + C.OFFERUP.ZIP, choice: true }
+      { key: "location", name: "Location", value: "Tuscumbia, AL " + C.OFFERUP.ZIP, choice: true }
     ].filter(function (f) { return f.value; });
     buildPanel(unit, fields);
 
@@ -292,17 +287,16 @@
       try {
         // Get to the form (twice at most; after that it's left to you, so a closed form stays closed).
         if (!formOpen() && opened < 2 && photos.state === "idle") { opened += 1; await openForm(); }
-        // Photos: made once (watermarks on), added as soon as OfferUp shows its photo picker.
+        // Photos: made once added as soon as OfferUp shows its photo picker.
         var picker = form.findFileInput();
         if (photos.state === "idle" && picker) {
           photos.state = "working";
           var files = [];
           for (var i = 0; i < unit.photos.length; i += 1) {
-            status("Adding watermarks: photo " + (i + 1) + " of " + unit.photos.length + "…");
+            status("Adding photo " + (i + 1) + " of " + unit.photos.length + "…");
             var f = await photoFile(i);
             if (f) files.push(f);
           }
-          if (!files.length) throw new Error("Every photo has the store's branded frame, so none were used. Add photos by hand.");
           await form.uploadFiles(files);
           photos.state = "done";
           mark("photos", files.length + " added", true);

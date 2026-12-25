@@ -1,10 +1,9 @@
 import { MarketplaceDialog } from '../ui/MarketplaceDialog';
 import { markListed, useLister, useListed } from '../crm/lister';
-import { AccessoriesEditor } from '../ui/AccessoriesEditor';
 import { CustomUnitForm } from '../ui/CustomUnitForm';
 import { deleteCustomUnit, isCustom, matchesSearch, toUnit, useCustomUnits, type CustomUnit } from '../crm/customUnits';
 import { useEffect, useMemo, useState } from 'react';
-import { allUnits, diffInventory, money, onSites, readUnit, searchAll, searchConfig, searchInventory, snapshotOf, toVehicleRef, usefulFacets, type InventoryChanges, type InventorySnapshot, type SearchResult, type Unit } from '../crm/inventory';
+import { allUnits, diffInventory, money, onSites, readUnit, searchAll, SORTS, loadPhotos, searchInventory, snapshotOf, toVehicleRef, usefulFacets, type InventoryChanges, type InventorySnapshot, type SearchResult, type Unit } from '../crm/inventory';
 import { kv } from '../core/storage/kv';
 import { fullName, logActivity, updateCustomer, useCustomers, useSettings, saveSettings } from '../crm/store';
 import type { VehicleRef } from '../crm/types';
@@ -12,10 +11,8 @@ import { copy, Empty, go, Icon, Modal, when } from '../ui/kit';
 import { InstagramLine } from '../ui/InstagramSetup';
 
 /** Search state + results, shared by the Inventory page and the picker. */
-/** The site's store field (DX1): "Shoals Outdoor Sports - Florence". */
-const LOCATION_FACET = 'DealershipName';
-/** "Shoals Outdoor Sports - Florence" → "Florence". */
-export const storeName = (v: string) => v.replace(/^.*\s[-–]\s/, '');
+/** The site's store field ("Singing River Toyota"). */
+const LOCATION_FACET = 'Location';
 
 function useInventory() {
   const settings = useSettings();
@@ -35,7 +32,7 @@ function useInventory() {
   const [page, setPage] = useState(0);
   const [index, setIndex] = useState('');
   const [filters, setFilters] = useState<Record<string, string>>({});
-  const [sorts, setSorts] = useState<{ indexName: string; label: string }[]>([]);
+  const sorts = SORTS;
   const [res, setRes] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -53,19 +50,15 @@ function useInventory() {
     // Your store (Settings → Location) on top of the other filters.
     const params = { query, index, filters: settings.inventoryLocation ? { ...filters, [LOCATION_FACET]: settings.inventoryLocation } : filters };
     // On/not on Facebook isn't something the website knows: load every match and filter here.
-    (!narrowed ? searchInventory(settings.inventoryPage, { ...params, page }) : searchAll(settings.inventoryPage, params))
-      .then(async (r) => {
-        if (!live) return;
-        setRes(r);
-        if (!sorts.length) setSorts((await searchConfig(settings.inventoryPage)).sorts);
-      })
+    (!narrowed ? searchInventory({ ...params, page }) : searchAll(params))
+      .then((r) => live && setRes(r))
       .catch((e: Error) => live && setError(e.message))
       .finally(() => live && setLoading(false));
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, !narrowed ? page : -1, index, filters, settings.inventoryPage, settings.inventoryLocation, narrowed, reload]);
+  }, [query, !narrowed ? page : -1, index, filters, settings.inventoryLocation, narrowed, reload]);
   // What's shown: the page from the website, or this page of the Facebook-filtered list.
   const view = useMemo(
     () => (res && narrowed ? onSites(res, [{ listed: listedMap, want: fb }, { listed: offerMap, want: ou }, { listed: ebayMap, want: eb }], page) : res),
@@ -79,9 +72,8 @@ function useInventory() {
     setRefreshing(true);
     setError(null);
     try {
-      await searchConfig(settings.inventoryPage, true);
       const store = settings.inventoryLocation;
-      const units = (await allUnits(settings.inventoryPage, true)).filter((u) => !store || u.location === store);
+      const units = (await allUnits(true)).filter((u) => !store || u.location === store);
       const before = ((await kv.get('inventorySnapshot')).inventorySnapshot as InventorySnapshot | undefined) ?? null;
       const same = before && before.store === store ? before : null;
       const snap = snapshotOf(units, store);
@@ -116,7 +108,7 @@ function useInventory() {
               <option value="">Location: every store</option>
               {[...new Set([settings.inventoryLocation, ...f.values.map(([v]) => v)].filter(Boolean))].map((v) => (
                 <option key={v} value={v}>
-                  {storeName(v)}
+                  {v}
                   {f.values.find(([x]) => x === v) && !settings.inventoryLocation ? ` (${f.values.find(([x]) => x === v)![1]})` : ''}
                 </option>
               ))}
@@ -253,7 +245,7 @@ export function Inventory() {
         <div>
           <h1>Inventory</h1>
           <p>
-            In stock at Shoals Outdoor Sports
+            In stock at Singing River Toyota
             {inv.res ? ` · ${inv.res.nbHits.toLocaleString()} ${whereListed(inv.fb, inv.ou, inv.eb)}` : ''}
           </p>
         </div>
@@ -320,6 +312,12 @@ function UnitDetails({ u, onClose, onList, onOfferUp, onEbay, onEdit }: { u: Uni
   const onOffer = useListed('offerup')[u.id];
   const [who, setWho] = useState('');
   const [raw, setRaw] = useState(false);
+  const [photos, setPhotos] = useState(u.photos);
+  useEffect(() => {
+    let live = true;
+    void loadPhotos(u).then((p) => live && setPhotos(p));
+    return () => void (live = false);
+  }, [u]);
   const [done, setDone] = useState<string | null>(null);
   const people = Object.values(customers)
     .filter((c) => !['sold', 'lost'].includes(c.stage))
@@ -338,6 +336,7 @@ function UnitDetails({ u, onClose, onList, onOfferUp, onEbay, onEdit }: { u: Uni
     ['Condition', u.condition],
     ['Type', u.type],
     ['Color', u.color],
+    ['Interior', u.interior ?? null],
     ['Usage', u.usage],
     ['Stock #', u.stock],
     ['VIN', u.vin],
@@ -345,7 +344,7 @@ function UnitDetails({ u, onClose, onList, onOfferUp, onEbay, onEdit }: { u: Uni
   ];
   return (
     <Modal title={u.title} onClose={onClose} wide>
-      <Gallery photos={u.photos} />
+      <Gallery photos={photos} />
       <dl className="facts">
         {facts
           .filter(([, v]) => v)
@@ -356,7 +355,6 @@ function UnitDetails({ u, onClose, onList, onOfferUp, onEbay, onEdit }: { u: Uni
             </div>
           ))}
       </dl>
-      <AccessoriesEditor u={u} />
       <div className="row mp-status">
         {listed ? (
           <>
@@ -413,13 +411,13 @@ function UnitDetails({ u, onClose, onList, onOfferUp, onEbay, onEdit }: { u: Uni
       </div>
       <InstagramLine unit={u} />
       <div className="row">
-        <button className="btn primary" disabled={!u.photos.length && !custom} onClick={onList} title="Fill a Facebook Marketplace draft with this unit and your watermarked photos">
+        <button className="btn primary" disabled={!photos.length && !custom} onClick={onList} title="Fill a Facebook Marketplace draft with this unit and its photos">
           <Icon name="upload" size={15} /> {listed ? 'List again' : 'List on Marketplace'}
         </button>
-        <button className="btn primary" disabled={!u.photos.length && !custom} onClick={onOfferUp} title="Open OfferUp's posting page and fill it with this unit and your watermarked photos">
+        <button className="btn primary" disabled={!photos.length && !custom} onClick={onOfferUp} title="Open OfferUp's posting page and fill it with this unit and its photos">
           <Icon name="upload" size={15} /> {onOffer ? 'List on OfferUp again' : 'List on OfferUp'}
         </button>
-        <button className="btn primary" disabled={!u.photos.length && !custom} onClick={onEbay} title="Open eBay Motors, type the title, and fill the listing form as a local classified ad with your watermarked photos">
+        <button className="btn primary" disabled={!photos.length && !custom} onClick={onEbay} title="Open eBay Motors, type the title, and fill the listing form as a local classified ad with its photos">
           <Icon name="upload" size={15} /> {onEbayListed ? 'List on eBay again' : 'List on eBay'}
         </button>
         {custom && onEdit && (

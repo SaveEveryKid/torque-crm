@@ -30,7 +30,7 @@ export const MONTHLY_TITLE = 'Long-term follow-up: monthly check-in (the 15th)';
 export const QUARTERLY_TITLE = 'Sold follow-up: service check-in and referral ask (every 3 months)';
 const SOLD_STEPS: { days: number; title: string }[] = [
   { days: 2, title: "Sold follow-up: thank them and make sure everything's running right" },
-  { days: 14, title: "Sold follow-up: how's the machine working? Ask for a review" },
+  { days: 14, title: "Sold follow-up: how's the vehicle treating them? Ask for a review" },
   { days: 45, title: 'Sold follow-up: referral ask (who else could use one?)' },
 ];
 
@@ -69,13 +69,13 @@ export function nextRepeat(t: Task, now = new Date()): Task | null {
 
 /**
  * KENECT: past buyers. Light touches, not a sales push: one short thank-you
- * text (thanks for doing business with us, still enjoying the unit?), one
+ * text (thanks for doing business with us, still enjoying the vehicle?), one
  * friendly nudge a month later, then a check-in every 3 months.
  * Their reply stops the scheduled texts (see sequence.ts).
  */
 export const KENECT_PREFIX = 'Kenect:';
 export const KENECT_STEPS: { days: number; title: string; repeat?: 'quarterly' }[] = [
-  { days: 0, title: 'Kenect: thank-you text: thanks for doing business with us, still enjoying the unit?' },
+  { days: 0, title: 'Kenect: thank-you text: thanks for doing business with us, still enjoying the vehicle?' },
   { days: 30, title: 'Kenect: friendly check-in text, no pitch' },
   { days: 120, title: 'Kenect: check-in text (every 3 months)', repeat: 'quarterly' },
 ];

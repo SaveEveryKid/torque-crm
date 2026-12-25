@@ -1,71 +1,18 @@
-import { kv } from '../core/storage/kv';
 import type { VehicleRef } from './types';
 
 /**
- * INVENTORY from the dealer's website (read-only). The site's inventory page
- * runs on Algolia search; the page carries a public, search-only key (the
- * same one every visitor's browser uses, limited to this dealer's units and
- * renewed by the site). Torque reads that page through the local server
- * (/dealer → the dealer site, see vite.config.ts), then searches the same
- * Algolia index the site does.
+ * INVENTORY from Singing River Toyota's website (read-only). Torque's server
+ * does the search (worker/dealer.ts), the same one the site's own page uses.
  */
-export interface SearchConfig {
-  appId: string;
-  apiKey: string;
-  index: string;
-  sorts: { indexName: string; label: string }[];
-  /** Seconds since 1970 when the site's key stops working (0 = unknown). */
-  validUntil: number;
-  siteUrl: string;
-  readAt: string;
-}
+const DEALER_ORIGIN = 'https://www.singingrivertoyota.com';
 
-const KEY = 'inventoryConfig';
-const DEALER_ORIGIN = 'https://www.shoalsoutdoorsports.com';
-
-/** Pull the search setup out of the dealer's inventory page. */
-export function parseSearchConfig(html: string, now = new Date()): SearchConfig {
-  const m = html.match(/<script[^>]*class="showroom-search--config"[^>]*>([\s\S]*?)<\/script>/);
-  if (!m) throw new Error("Couldn't find the inventory search on the dealer's page (the site may have changed).");
-  const c = JSON.parse(m[1]) as { appId?: string; apiKey?: string; defaultIndexName?: string; sortingIndexes?: { indexName: string; label: string }[]; url?: string };
-  if (!c.appId || !c.apiKey) throw new Error('The dealer page has no inventory search key.');
-  let validUntil = 0;
-  try {
-    validUntil = Number(/validUntil=(\d+)/.exec(atob(c.apiKey))?.[1] ?? 0);
-  } catch {
-    /* not base64: no expiry known */
-  }
-  return {
-    appId: c.appId,
-    apiKey: c.apiKey,
-    index: c.defaultIndexName ?? c.sortingIndexes?.[0]?.indexName ?? 'prod_WebSellable',
-    sorts: (c.sortingIndexes ?? []).map((s) => ({ indexName: s.indexName, label: s.label })),
-    validUntil,
-    siteUrl: c.url ?? DEALER_ORIGIN,
-    readAt: now.toISOString(),
-  };
-}
-
-async function readDealerPage(path: string): Promise<SearchConfig> {
-  let res: Response;
-  try {
-    res = await fetch(`/dealer${path.startsWith('/') ? path : `/${path}`}`, { headers: { Accept: 'text/html' } });
-  } catch {
-    throw new Error("Couldn't reach the dealer's website. Is Torque CRM running (Start Torque CRM)?");
-  }
-  if (!res.ok) throw new Error(`The dealer's website answered ${res.status}. Try again in a minute.`);
-  const cfg = parseSearchConfig(await res.text());
-  await kv.set({ [KEY]: cfg });
-  return cfg;
-}
-
-/** The saved setup, re-read from the dealer site when it is about to expire (or when forced). */
-export async function searchConfig(path: string, force = false): Promise<SearchConfig> {
-  const saved = (await kv.get(KEY))[KEY] as SearchConfig | undefined;
-  const fresh = saved && (!saved.validUntil || saved.validUntil * 1000 - Date.now() > 10 * 60_000);
-  if (!force && saved && fresh) return saved;
-  return readDealerPage(path);
-}
+/** The site's sort orders (each is a copy of the main list). */
+export const SORTS: { indexName: string; label: string }[] = [
+  { indexName: '', label: 'Recommended' },
+  { indexName: '_low_to_high', label: 'Price: low to high' },
+  { indexName: '_high_to_low', label: 'Price: high to low' },
+  { indexName: '_mileage_low_to_high', label: 'Miles: low to high' },
+];
 
 export type Hit = Record<string, unknown> & { objectID: string };
 
@@ -88,39 +35,39 @@ export interface SearchParams {
   fields?: string[];
 }
 
-async function algolia(cfg: SearchConfig, p: SearchParams): Promise<Response> {
+/** Search the dealer's inventory. */
+export async function searchInventory(p: SearchParams): Promise<SearchResult> {
   const facetFilters = Object.entries(p.filters)
     .filter(([, v]) => v)
     .map(([k, v]) => `${k}:${v}`);
-  const params = new URLSearchParams({ query: p.query, page: String(p.page), hitsPerPage: String(p.perPage ?? 24), facets: JSON.stringify(['*']), maxValuesPerFacet: '50' });
+  const params = new URLSearchParams({ query: p.query, page: String(p.page), hitsPerPage: String(p.perPage ?? 24), facets: JSON.stringify(['*']), maxValuesPerFacet: '100' });
   if (p.fields) params.set('attributesToRetrieve', JSON.stringify(p.fields));
   if (facetFilters.length) params.set('facetFilters', JSON.stringify(facetFilters));
-  return fetch(`https://${cfg.appId}-dsn.algolia.net/1/indexes/${encodeURIComponent(p.index || cfg.index)}/query`, {
-    method: 'POST',
-    cache: 'no-store',
-    headers: { 'X-Algolia-Application-Id': cfg.appId, 'X-Algolia-API-Key': cfg.apiKey, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: JSON.stringify({ params: params.toString() }),
-  });
-}
-
-/** Search the dealer's in-stock inventory (re-reads the site's key once if it was refused). */
-export async function searchInventory(path: string, p: SearchParams): Promise<SearchResult> {
-  let cfg = await searchConfig(path);
-  let res = await algolia(cfg, p);
-  if (res.status === 403 || res.status === 400) {
-    cfg = await searchConfig(path, true);
-    res = await algolia(cfg, p);
+  let res: Response;
+  try {
+    res = await fetch('/dealer/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ index: p.index, params: params.toString() }) });
+  } catch {
+    throw new Error("Couldn't reach Torque's server. Check your internet and try again.");
   }
-  if (!res.ok) throw new Error(`Inventory search failed (${res.status}).`);
-  const body = (await res.json()) as Partial<SearchResult>;
+  const body = (await res.json().catch(() => ({}))) as Partial<SearchResult> & { error?: string };
+  if (!res.ok) throw new Error(body.error || `Inventory search failed (${res.status}).`);
   return { hits: body.hits ?? [], nbHits: body.nbHits ?? 0, page: body.page ?? 0, nbPages: body.nbPages ?? 0, facets: body.facets ?? {} };
 }
 
+/** Every photo on the vehicle's own page (the search only carries the first). Falls back to what the unit has. */
+export async function loadPhotos(u: Unit): Promise<string[]> {
+  const path = u.url && u.url.startsWith(`${DEALER_ORIGIN}/inventory/`) ? new URL(u.url).pathname : null;
+  if (!path) return u.photos;
+  const res = await fetch(`/dealer/photos?path=${encodeURIComponent(path)}`).catch(() => null);
+  const got = res?.ok ? (((await res.json().catch(() => ({}))) as { photos?: string[] }).photos ?? []) : [];
+  return got.length ? got : u.photos;
+}
+
 /** Every unit matching a search (big pages, put together): for filters the website can't do itself. */
-export async function searchAll(path: string, p: Omit<SearchParams, 'page' | 'perPage'>): Promise<SearchResult> {
-  const first = await searchInventory(path, { ...p, page: 0, perPage: 200 });
+export async function searchAll(p: Omit<SearchParams, 'page' | 'perPage'>): Promise<SearchResult> {
+  const first = await searchInventory({ ...p, page: 0, perPage: 200 });
   const hits = [...first.hits];
-  for (let page = 1; page < Math.min(first.nbPages, 10); page++) hits.push(...(await searchInventory(path, { ...p, page, perPage: 200 })).hits);
+  for (let page = 1; page < Math.min(first.nbPages, 10); page++) hits.push(...(await searchInventory({ ...p, page, perPage: 200 })).hits);
   return { ...first, hits, nbHits: hits.length, page: 0, nbPages: 1 };
 }
 
@@ -140,18 +87,22 @@ export function onSites(all: SearchResult, sites: { listed: Record<string, unkno
   return { ...all, hits: hits.slice(at * perPage, (at + 1) * perPage), nbHits: hits.length, page: at, nbPages };
 }
 
-/** Everything in stock (a few big pages), kept for 15 minutes. */
+/** Everything on the site, kept for 15 minutes. Asked for by type: the search stops at 1,000 per question. */
 let everything: { at: number; units: Unit[] } | null = null;
-const LIST_FIELDS = ['objectID', 'Year', 'Manufacturer', 'ProductName', 'ProductType', 'ProductCategory', 'Condition', 'IsUsed', 'Price', 'TotalPrice', 'SalePrice', 'Msrp', 'StockNumber', 'PhotoUrl', 'ShowroomUrl', 'Color', 'DealershipName', 'Odometer', 'HasOdometer', 'Specs', 'IndustryNameLists'];
-export async function allUnits(path: string, fresh = false): Promise<Unit[]> {
+const LIST_FIELDS = ['objectID', 'year', 'make', 'model', 'trim', 'type', 'body', 'price', 'our_price', 'internet_price', 'msrp', 'stock', 'vin', 'thumbnail', 'link', 'ext_color', 'int_color', 'Location', 'miles', 'fueltype', 'drivetrain', 'engine_description', 'transmission_description', 'capacity'];
+export async function allUnits(fresh = false): Promise<Unit[]> {
   if (!fresh && everything && Date.now() - everything.at < 15 * 60_000) return everything.units;
-  const hits: Hit[] = [];
-  for (let page = 0; page < 10; page++) {
-    const r = await searchInventory(path, { query: '', page, index: '', filters: {}, perPage: 200, fields: LIST_FIELDS });
-    hits.push(...r.hits);
-    if (page + 1 >= r.nbPages) break;
-  }
-  everything = { at: Date.now(), units: hits.map(readUnit) };
+  const found = new Map<string, Unit>();
+  const load = async (filters: Record<string, string>) => {
+    for (let page = 0; page < 10; page++) {
+      const r = await searchInventory({ query: '', page, index: '', filters, perPage: 200, fields: LIST_FIELDS });
+      for (const h of r.hits) found.set(h.objectID, readUnit(h));
+      if (page + 1 >= r.nbPages) break;
+    }
+  };
+  for (const type of ['Used', 'Certified Used', 'New']) await load({ type });
+  if (!found.size) await load({});
+  everything = { at: Date.now(), units: [...found.values()] };
   return everything.units;
 }
 
@@ -174,41 +125,6 @@ function num(v: unknown): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-function firstImage(v: unknown): string | null {
-  if (typeof v === 'string') return v.split(/[,|]/)[0].trim() || null;
-  if (Array.isArray(v)) {
-    for (const x of v) {
-      const s = typeof x === 'string' ? x : x && typeof x === 'object' ? str(pick(x as Hit, ['Url', 'ImageUrl', 'Src', 'Path', 'Large', 'Medium'])) : null;
-      if (s) return s;
-    }
-  }
-  return null;
-}
-
-const PHOTO = /\.(jpe?g|png|webp|gif|avif)(\?|#|$)|\/media\/|\/images?\/|imgix|cloudinary/i;
-const PHOTO_KEY = /image|photo|media|picture|thumb|pic/i;
-
-/**
- * Any photo link anywhere in the listing (field names differ from site to
- * site): fields named like images first, then any link that looks like a photo.
- */
-export function findPhoto(h: unknown): string | null {
-  const named: string[] = [];
-  const other: string[] = [];
-  const walk = (v: unknown, keyHint: boolean, depth: number) => {
-    if (depth > 5 || named.length) return;
-    if (typeof v === 'string') {
-      const t = v.trim();
-      if (!/^(https?:)?\/\/|^\/[^/]/.test(t) || t.length > 1000) return;
-      if (keyHint && (PHOTO.test(t) || /^https?:\/\//.test(t))) named.push(t);
-      else if (PHOTO.test(t) && !/\/Inventory\//i.test(t)) other.push(t);
-    } else if (Array.isArray(v)) for (const x of v) walk(x, keyHint, depth + 1);
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, keyHint || PHOTO_KEY.test(k), depth + 1);
-  };
-  walk(h, false, 0);
-  return named[0] ?? other[0] ?? null;
-}
-
 function absolute(u: string | null): string | null {
   if (!u) return null;
   if (/^https?:\/\//i.test(u)) return u;
@@ -229,6 +145,9 @@ export interface Unit {
   stock: string | null;
   vin: string | null;
   color: string | null;
+  interior?: string | null;
+  fuel?: string | null;
+  transmission?: string | null;
   usage: string | null;
   location: string | null;
   image: string | null;
@@ -239,42 +158,39 @@ export interface Unit {
 }
 
 export function readUnit(h: Hit): Unit {
-  const year = str(pick(h, ['Year', 'ModelYear', 'UnitYear']));
-  const make = str(pick(h, ['Manufacturer', 'Make', 'ManufacturerName', 'Brand', 'BrandName']));
-  const model = str(pick(h, ['Model', 'ModelName', 'ProductName', 'Name']));
-  const display = str(pick(h, ['Title', 'DisplayName', 'UnitName']));
-  const title = display ? (year && !display.includes(year) ? `${year} ${display}` : display) : [year, make, model].filter(Boolean).join(' ');
-  const sale = num(pick(h, ['SalePrice', 'InternetPrice', 'Price', 'DisplayPrice', 'SellingPrice', 'WebPrice']));
-  const msrp = num(pick(h, ['MSRP', 'Msrp', 'RetailPrice', 'OriginalPrice']));
-  const hours = str(pick(h, ['Hours', 'EngineHours']));
-  // DX1 sites: PhotoUrl is the main photo, PhotoLists the gallery (Seq = order).
-  const gallery = (Array.isArray(h.PhotoLists) ? (h.PhotoLists as { Seq?: number; Url?: string }[]) : [])
-    .filter((p) => typeof p?.Url === 'string' && p.Url)
-    .sort((a, b) => (a.Seq ?? 0) - (b.Seq ?? 0))
-    .map((p) => absolute(p.Url!)!);
-  const main = absolute(str(pick(h, ['PhotoUrl'])) ?? firstImage(pick(h, ['ImageUrl', 'PrimaryImage', 'Image', 'MainImage', 'Photo', 'Images', 'ImageUrls', 'Photos', 'Media'])) ?? findPhoto(h));
-  const photos = [...new Set([...(main ? [main] : []), ...gallery])];
-  // 0 means "not recorded" (boats, new units); HasOdometer: false means the same.
-  const odo = num(pick(h, ['Miles', 'Mileage', 'Odometer']));
-  const miles = h.HasOdometer === false || !odo ? null : odo.toLocaleString('en-US');
+  const year = str(pick(h, ['year']));
+  const make = str(pick(h, ['make']));
+  const model = str(pick(h, ['model']));
+  const trim = str(pick(h, ['trim']));
+  const full = [model, trim].filter(Boolean).join(' ') || null;
+  // The advertised (internet) price; retail/MSRP is shown next to it.
+  const price = num(pick(h, ['price'])) ?? num(pick(h, ['our_price'])) ?? num(pick(h, ['internet_price']));
+  const msrp = num(pick(h, ['msrp']));
+  const miles = num(pick(h, ['miles']));
+  const listed = pick(h, ['images']);
+  const thumb = str(pick(h, ['thumbnail']));
+  const photos = [...new Set([...(Array.isArray(listed) ? listed : []), thumb].filter((p): p is string => typeof p === 'string' && !!p && !/notfound/i.test(p)).map((p) => absolute(p.replace('/thumbnails/large/', '/'))!))];
   return {
     id: h.objectID,
-    title: title || 'Unit',
+    title: [year, make, full].filter(Boolean).join(' ') || 'Vehicle',
     year,
     make,
-    model,
-    condition: str(pick(h, ['Condition', 'Usage', 'NewUsed', 'IsNew'])),
-    type: str(pick(h, ['ProductType', 'Category', 'Type', 'VehicleType', 'Industry'])),
-    price: sale ?? msrp,
-    msrp: msrp && sale && msrp > sale ? msrp : null,
-    stock: str(pick(h, ['StockNumber', 'Stock', 'StockNo', 'StockNum'])),
-    vin: str(pick(h, ['VIN', 'Vin', 'SerialNumber', 'HullNumber'])),
-    color: str(pick(h, ['Color', 'ExteriorColor', 'PrimaryColor'])),
-    usage: miles ? `${miles} mi` : hours ? `${hours} hrs` : null,
-    location: str(pick(h, ['DealershipName', 'Location', 'StoreName'])),
+    model: full,
+    condition: str(pick(h, ['type'])),
+    type: str(pick(h, ['body', 'bodytype'])),
+    price: price ?? msrp,
+    msrp: msrp && price && msrp > price ? msrp : null,
+    stock: str(pick(h, ['stock'])),
+    vin: str(pick(h, ['vin'])),
+    color: str(pick(h, ['ext_color', 'ext_color_generic'])),
+    interior: str(pick(h, ['int_color'])),
+    fuel: str(pick(h, ['fueltype'])),
+    transmission: str(pick(h, ['transmission_description'])),
+    usage: miles ? `${miles.toLocaleString('en-US')} mi` : null,
+    location: str(pick(h, ['Location'])),
     image: photos[0] ?? null,
     photos,
-    url: absolute(str(pick(h, ['ShowroomUrl', 'DetailUrl', 'DetailsUrl', 'ProductUrl', 'Url', 'Link', 'SeoUrl', 'VehicleUrl']))),
+    url: absolute(str(pick(h, ['link']))),
     raw: h,
   };
 }
@@ -288,12 +204,12 @@ export const money = (n: number | null) => (n ? `$${Math.round(n).toLocaleString
 /** The filters worth showing, from the facets the index returns. */
 export function usefulFacets(facets: SearchResult['facets']): { name: string; label: string; values: [string, number][] }[] {
   const WANT: [RegExp, string][] = [
-    [/^(dealershipname|dealership|location)$/i, 'Location'],
-    [/^(condition|usage|newused)$/i, 'Condition'],
-    [/^(producttype|type|vehicletype)$/i, 'Type'],
-    [/^(category|industry)$/i, 'Category'],
-    [/^(manufacturer|make|brand)$/i, 'Make'],
-    [/^(year|modelyear)$/i, 'Year'],
+    [/^location$/i, 'Location'],
+    [/^type$/i, 'New / used'],
+    [/^make$/i, 'Make'],
+    [/^model$/i, 'Model'],
+    [/^body$/i, 'Body'],
+    [/^year$/i, 'Year'],
   ];
   const out: { name: string; label: string; values: [string, number][] }[] = [];
   for (const [re, label] of WANT) {

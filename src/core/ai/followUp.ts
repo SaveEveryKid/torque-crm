@@ -29,7 +29,7 @@ export interface Writer {
   dealership: string;
   /** Not used in drafts any more (eLead adds your email signature). */
   phone: string;
-  /** What the store sells, e.g. "ATVs, side-by-sides, boats…" (so drafts don't talk like a car lot). */
+  /** What the store sells, e.g. "new Toyotas, used cars and trucks". */
   sells?: string;
   /** Where the store is (drafts must never place it anywhere else). */
   location?: string;
@@ -108,8 +108,8 @@ If the customer clearly asked us to stop, said wrong number, or already bought, 
 why: one short sentence for ${me} naming the gate you judged closed (safety, control or self-image) and the move you made, e.g. "Safety: never replied, so recognition first with a soft open door."
 
 Shape only (do not copy):
-- Never replied: "Marcus, it's ${me} at ${store}. What got you looking at a side-by-side, more for work around the place or for riding?"
-- Talked, then quiet: "No rush at all on the Defender. Want to come see it Thursday or Saturday, or is it still a bit early?"`;
+- Never replied: "Marcus, it's ${me} at ${store}. What got you looking at a Tacoma, more for work or for getting around?"
+- Talked, then quiet: "No rush at all on the RAV4. Want to come see it Thursday or Saturday, or is it still a bit early?"`;
 }
 
 function shortPrompt(w: Writer): string {
@@ -328,8 +328,8 @@ const inHistory = (m: string, transcript: string) => {
 const COUNTING = /\b(\d+|several|many|multiple|numerous|a few)\s+(times|calls|messages|texts|emails|attempts|voicemails)\b/i;
 const EMOJI = /\p{Extended_Pictographic}/u;
 /** Business customers: the only offer is a quote (the guidance says so); catch a demo / "bring one out" anyway. */
-const NO_DEMOS = /Never offer to bring a unit out/;
-const DEMO = /\bbring (?:a|one|the|some|a couple)?\s*(?:\w+\s){0,2}?(?:unit|machine|ranger|general|sportsman|side-by-side|utv|atv|demo)s?\b[^.?!]{0,40}\b(?:out|by|over)\b|\bdemo(?:s|ed)?\b|\btest[- ](?:drive|ride)|\b(?:try|ride|test) (?:it|one|them|it out)\b|\bcrew (?:can|could) try\b/i;
+const NO_DEMOS = /Never offer to bring a vehicle out/;
+const DEMO = /\bbring (?:a|one|the|some|a couple)?\s*(?:\w+\s){0,2}?(?:unit|vehicle|truck|car|suv|van|tacoma|tundra|demo)s?\b[^.?!]{0,40}\b(?:out|by|over)\b|\bdemo(?:s|ed)?\b|\btest[- ](?:drive|ride)|\b(?:try|ride|test) (?:it|one|them|it out)\b|\bcrew (?:can|could) try\b/i;
 const PLACEHOLDER = /\[[^\]]*\]|\{[^}]*\}|<[^>]*>/;
 
 /** Rule check. Errors trigger one retry; anything left is shown to the salesperson as a warning. */
@@ -353,8 +353,8 @@ export function checkDraft(d: FollowUpDraft, channels: DraftChannels, transcript
     if (PLACEHOLDER.test(s)) errors.push(`${label} has a placeholder in brackets`);
     if (lastName.length > 1 && new RegExp(`\\b${lastName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(s)) errors.push(`${label} uses the customer's last name`);
     if ((s.match(/!/g) ?? []).length > 1) errors.push(`${label} has more than one "!"`);
-    if (NO_DEMOS.test(transcript) && DEMO.test(s)) errors.push(`${label} offers to bring a unit out or a demo; the only offer is a quote`);
-    if (/don't call it "local"/.test(transcript) && /\b(?:a |your )?(?:local|nearby)\b(?=[^.?!]{0,40}\b(?:dealer|dealership|shop|store|polaris))/i.test(s)) errors.push(`${label} calls the store local; name the town it's in instead`);
+    if (NO_DEMOS.test(transcript) && DEMO.test(s)) errors.push(`${label} offers to bring a vehicle out or a demo; the only offer is a quote`);
+    if (/don't call it "local"/.test(transcript) && /\b(?:a |your )?(?:local|nearby)\b(?=[^.?!]{0,40}\b(?:dealer|dealership|shop|store|toyota))/i.test(s)) errors.push(`${label} calls the store local; name the town it's in instead`);
   }
   if (d.text && d.text.length > 320) errors.push('text is too long (keep it under 240 characters)');
   if (d.emailSubject && d.emailSubject.split(/\s+/).length > 9) errors.push('emailSubject is too long');

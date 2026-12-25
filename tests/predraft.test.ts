@@ -32,7 +32,7 @@ describe('pre-drafting a whole list', () => {
     expect(Object.keys(LIST_TYPES)[0]).toBe('cold_opener');
     expect(LIST_TYPES.cold_opener.label).toBe('Cold opener');
     const ctx = listContext({ listType: 'cold_opener', listNote: '' } as never);
-    expect(ctx).toMatch(/who handles their UTV or equipment purchases/);
+    expect(ctx).toMatch(/who handles their vehicle purchases/);
     expect(ctx).toMatch(/Never pretend we've talked/);
     // Quotes only: never a demo or bringing a unit out.
     expect(ctx).toMatch(/The only offer is a quote/);

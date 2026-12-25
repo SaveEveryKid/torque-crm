@@ -23,7 +23,7 @@ describe('Kenect pipeline: past buyers, light check-in texts', () => {
       ['text', '3/25', true],
     ]);
     expect(t.every(isKenectTask)).toBe(true);
-    expect(KENECT_STEPS[0].title).toMatch(/thanks for doing business with us, still enjoying the unit/);
+    expect(KENECT_STEPS[0].title).toMatch(/thanks for doing business with us, still enjoying the vehicle/);
     // Checking off the every-3-months text schedules the next one.
     expect(day(new Date(nextRepeat(t[2], new Date('2027-03-25T10:00:00'))!.dueAt))).toBe('6/24');
   });

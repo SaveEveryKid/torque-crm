@@ -95,7 +95,7 @@ export function InstagramSetup() {
     <section className="card card-pad stack">
       <h2>Instagram</h2>
       <p className="soft small">
-        Every listing you publish on Facebook Marketplace (with the extension) is also posted to Instagram: the same watermarked photos and description, plus 5 hashtags. On
+        Every listing you publish on Facebook Marketplace (with the extension) is also posted to Instagram: the same photos and description, plus 5 hashtags. On
         Facebook → Marketplace → Your listings, <em>Copy to Instagram</em> sends listings you’ve already posted (one every 20 minutes at most, 15 a day).
       </p>
       {error && <div className="notice">Couldn’t check Instagram: {error}</div>}

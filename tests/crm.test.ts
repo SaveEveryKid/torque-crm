@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { kv } from '../src/core/storage/kv';
 import { addCustomer, blankCustomer, getCustomers, logActivity, saveSettings } from '../src/crm/store';
 import { fromRecord, importCsv, toRecord } from '../src/crm/record';
-import { parseSearchConfig, readUnit, usefulFacets } from '../src/crm/inventory';
 import { backupJson, restoreBackup } from '../src/crm/backup';
 import { packRecord } from '../src/core/analysis/customExport';
 import { draftFollowUp, type FollowUpDraft } from '../src/core/ai/followUp';
@@ -65,26 +64,6 @@ describe('import', () => {
   });
 });
 
-describe('inventory', () => {
-  const page = (key: string) =>
-    `<html><script type="application/json" class="showroom-search--config">{"appId":"APP1","apiKey":"${key}","defaultIndexName":"prod_X","sortingIndexes":[{"indexName":"prod_X","label":"Most Relevant","value":"a"},{"indexName":"prod_X_Price_Asc","label":"Price Lowest","value":"b"}],"url":"https://dealer.example/Inventory"}</script></html>`;
-
-  it("reads the site's search setup and when its key expires", () => {
-    const cfg = parseSearchConfig(page(btoa('hmac123restrictIndices=prod_X&validUntil=1793226103')));
-    expect(cfg).toMatchObject({ appId: 'APP1', index: 'prod_X', validUntil: 1793226103 });
-    expect(cfg.sorts.map((s) => s.label)).toEqual(['Most Relevant', 'Price Lowest']);
-    expect(() => parseSearchConfig('<html></html>')).toThrow(/Couldn't find/);
-  });
-
-  it('reads a unit whatever the field names are, and keeps only useful filters', () => {
-    const u = readUnit({ objectID: '9', Year: 2025, Manufacturer: 'Yamaha', ProductName: 'Grizzly 700 EPS', SalePrice: '11,499', MSRP: 12999, StockNumber: 'Y123', Images: [{ Url: '/img/1.jpg' }], DetailUrl: '/Inventory/x' });
-    expect(u).toMatchObject({ title: '2025 Yamaha Grizzly 700 EPS', price: 11499, msrp: 12999, stock: 'Y123', image: 'https://www.shoalsoutdoorsports.com/img/1.jpg' });
-    expect(readUnit({ objectID: '1' }).price).toBeNull();
-    const f = usefulFacets({ Condition: { New: 40, Used: 9 }, Manufacturer: { Yamaha: 20, 'Can-Am': 8 }, OrganizationId: { a: 49 }, Year: { '2024': 1 } });
-    expect(f.map((x) => x.label)).toEqual(['Condition', 'Make']);
-  });
-});
-
 describe('backup', () => {
   it('restores what was backed up', async () => {
     await saveSettings({ name: 'Byron Green' });
@@ -102,16 +81,6 @@ describe('backup', () => {
     expect(Object.keys(await getCustomers()).length).toBe(before);
     const s = (await kv.get('settings')).settings as Record<string, string>;
     expect(JSON.stringify(s)).not.toMatch(/nope|workers\.dev/);
-  });
-});
-
-import { findPhoto } from '../src/crm/inventory';
-describe('inventory photos', () => {
-  it('finds the photo whatever the field is called', () => {
-    expect(readUnit({ objectID: '1', Media: [{ Kind: 'photo', Location: 'https://cdn.dx1app.com/media/abc/1.jpg' }] }).image).toBe('https://cdn.dx1app.com/media/abc/1.jpg');
-    expect(readUnit({ objectID: '2', Assets: { PrimaryPhotoUrl: '//cdn.example.com/u/2.webp?w=800' } }).image).toBe('https://cdn.example.com/u/2.webp?w=800');
-    expect(findPhoto({ objectID: '3', DetailUrl: '/Inventory/x', Desc: 'nothing here' })).toBeNull();
-    expect(readUnit({ objectID: '4', Gallery: ['https://x.com/a.png', 'https://x.com/b.png'] }).image).toBe('https://x.com/a.png');
   });
 });
 

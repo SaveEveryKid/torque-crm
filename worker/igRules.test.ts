@@ -1,28 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { buildCaption, CAPTION_MAX, COPY_GAP, countHashtags, DAY, findDuplicate, fitInside, hashtagsFor, igFrame, MINUTE, nextCopyAt, stripHashtags } from './igRules';
 
-const DESC = 'NO DEALER FEES · Est. monthly payments of $389* · In stock in Florence\nMessage me for out-the-door price.\n\nByron Green · Shoals Outdoor Sports';
+const DESC = 'Number one in customer service in my area.\nInbox me for details or a test drive!';
 
 describe('Instagram caption', () => {
   it('is the description exactly, a blank line, then exactly 5 hashtags', () => {
-    const c = buildCaption(DESC, '2026 Polaris Ranger Crew XP 1000');
-    expect(c).toBe(`${DESC}\n\n#polaris #polarisranger #sxs #florenceal #theshoals`);
+    const c = buildCaption(DESC, '2026 Toyota Tacoma SR5');
+    expect(c).toBe(`${DESC}\n\n#toyota #toyotatacoma #carsforsale #tuscumbiaal #theshoals`);
     expect(countHashtags(c)).toBe(5);
   });
 
-  it('picks the model tag from the title', () => {
-    expect(hashtagsFor('2025 Polaris RZR XP 4 1000')[1]).toBe('#polarisrzr');
-    expect(hashtagsFor('2026 Polaris General XP 1000')[1]).toBe('#polarisgeneral');
-    expect(hashtagsFor('2025 Polaris Sportsman 570')[1]).toBe('#polarissportsman');
-    expect(hashtagsFor('2026 Polaris Ranger 570')[1]).toBe('#polarisranger');
-    expect(hashtagsFor('2024 Can-Am Defender')[1]).toBe('#polaris');
+  it('tags the make and model from the title', () => {
+    expect(hashtagsFor('2022 Chevrolet Equinox LS').slice(0, 2)).toEqual(['#chevrolet', '#chevroletequinox']);
+    expect(hashtagsFor('2020 Ford F-150 XLT')[1]).toBe('#fordf150');
+    expect(hashtagsFor('2021 Land Rover Defender 110').slice(0, 2)).toEqual(['#landrover', '#landroverdefender']);
+    expect(hashtagsFor('Trucks on sale!').slice(0, 2)).toEqual(['#cars', '#trucks']);
   });
 
   it('drops the description’s own hashtags so there are still exactly 5', () => {
     const withTags = `${DESC}\nGreat for hunting #hunting #farm\n#utv #sidebyside #polaris`;
-    const c = buildCaption(withTags, '2026 Polaris RZR Trail S');
+    const c = buildCaption(withTags, '2025 Toyota Camry SE');
     expect(countHashtags(c)).toBe(5);
-    expect(c).toBe(`${DESC}\nGreat for hunting\n\n#polaris #polarisrzr #sxs #florenceal #theshoals`);
+    expect(c).toBe(`${DESC}\nGreat for hunting\n\n#toyota #toyotacamry #carsforsale #tuscumbiaal #theshoals`);
   });
 
   it('leaves # that isn’t a hashtag alone, and changes nothing else', () => {
@@ -38,9 +37,9 @@ describe('Instagram caption', () => {
   });
 
   it('stays inside Instagram’s 2,200 characters, keeping all 5 tags', () => {
-    const c = buildCaption('x'.repeat(5000), '2026 Polaris General');
+    const c = buildCaption('x'.repeat(5000), '2026 Toyota RAV4');
     expect(c.length).toBeLessThanOrEqual(CAPTION_MAX);
-    expect(c.endsWith('#polaris #polarisgeneral #sxs #florenceal #theshoals')).toBe(true);
+    expect(c.endsWith('#toyota #toyotarav4 #carsforsale #tuscumbiaal #theshoals')).toBe(true);
     expect(countHashtags(c)).toBe(5);
   });
 });

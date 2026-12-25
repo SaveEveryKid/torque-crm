@@ -16,7 +16,7 @@ const money = (v: string) => {
 export function CustomUnitForm({ unit, onClose, onSaved }: { unit?: CustomUnit; onClose: () => void; onSaved: (c: CustomUnit) => void }) {
   const [f, setF] = useState({
     year: unit?.year ?? String(new Date().getFullYear() + (new Date().getMonth() >= 6 ? 1 : 0)),
-    make: unit?.make ?? 'Polaris',
+    make: unit?.make ?? 'Toyota',
     model: unit?.model ?? '',
     condition: unit?.condition ?? ('New' as 'New' | 'Used'),
     type: unit?.type ?? '',
@@ -35,7 +35,7 @@ export function CustomUnitForm({ unit, onClose, onSaved }: { unit?: CustomUnit; 
     const price = money(f.price);
     const msrp = money(f.msrp);
     const miles = f.miles.trim() ? Number(f.miles.replace(/[,\s]/g, '')) : null;
-    if (!f.model.trim()) return setError('Type the model (e.g. Ranger 500).');
+    if (!f.model.trim()) return setError('Type the model (e.g. Tacoma SR5).');
     if (!/^\d{4}$/.test(f.year.trim())) return setError('Year should be four digits, like 2027.');
     if (Number.isNaN(price) || Number.isNaN(msrp)) return setError('Prices should be numbers, like 9999.');
     if (miles !== null && !(miles >= 0)) return setError('Miles should be a number.');
@@ -87,7 +87,7 @@ export function CustomUnitForm({ unit, onClose, onSaved }: { unit?: CustomUnit; 
           </label>
           <label className="field">
             Model
-            <input value={f.model} onChange={set('model')} placeholder="Ranger 500" autoFocus />
+            <input value={f.model} onChange={set('model')} placeholder="Tacoma SR5" autoFocus />
           </label>
           <label className="field">
             Condition
@@ -110,7 +110,7 @@ export function CustomUnitForm({ unit, onClose, onSaved }: { unit?: CustomUnit; 
           </label>
           <label className="field">
             Type (optional)
-            <input value={f.type} onChange={set('type')} placeholder="Regular Cab, ATV…" />
+            <input value={f.type} onChange={set('type')} placeholder="Truck, SUV, Sedan…" />
           </label>
           <label className="field">
             Stock # (optional)
@@ -129,7 +129,7 @@ export function CustomUnitForm({ unit, onClose, onSaved }: { unit?: CustomUnit; 
         </div>
         <label className="field">
           About it (optional: a few words for the short description)
-          <textarea rows={2} value={f.about} onChange={set('about')} placeholder="e.g. Work-ready mid-size utility side-by-side with a dump box and winch." />
+          <textarea rows={2} value={f.about} onChange={set('about')} placeholder="e.g. One-owner crew cab with a bed cover." />
         </label>
         {error && <p className="error">{error}</p>}
       </div>

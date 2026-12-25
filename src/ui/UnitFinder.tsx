@@ -59,7 +59,7 @@ export function UnitFinder({ customer: c, onText }: { customer: Customer; onText
             rows={3}
             value={needs.use}
             onChange={(e) => set({ use: e.target.value })}
-            placeholder="e.g. Deer hunting on 40 acres, haul feed and a few hay bales, wife rides along, trails are tight"
+            placeholder="e.g. Commutes to Huntsville, two kids in car seats, pulls a small camper in summer"
           />
         </label>
         <div className="chips">
@@ -70,7 +70,7 @@ export function UnitFinder({ customer: c, onText }: { customer: Customer; onText
           ))}
         </div>
         <div className="row">
-          <input className="grow" value={needs.riders} onChange={(e) => set({ riders: e.target.value })} placeholder="Riders (e.g. 2 adults, 2 kids)" aria-label="Riders" />
+          <input className="grow" value={needs.riders} onChange={(e) => set({ riders: e.target.value })} placeholder="People (e.g. 2 adults, 2 kids)" aria-label="Riders" />
           <input style={{ width: 130 }} value={needs.budget} onChange={(e) => set({ budget: e.target.value })} placeholder="Budget (optional)" aria-label="Budget" />
         </div>
         <button className="btn primary" disabled={busy || !aiReady() || (!needs.use.trim() && !needs.tags.length)} onClick={() => void find()}>

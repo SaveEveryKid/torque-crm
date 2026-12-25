@@ -78,12 +78,12 @@ export type ListType =
 export const LIST_TYPES: Record<ListType, { label: string; hint: string }> = {
   cold_opener: {
     label: 'Cold opener',
-    hint: `The FIRST email to someone we have never spoken with, usually a business that could use side-by-sides (UTVs) or ATVs for work. The only goal is to start a conversation: a reply, or the name of the right person. Not a sales pitch.
+    hint: `The FIRST email to someone we have never spoken with, usually a business that runs cars, trucks, SUVs or vans. The only goal is to start a conversation: a reply, or the name of the right person. Not a sales pitch.
 - Professional but warm: a real person at a local dealership writing one person, not a marketing email. About 80-130 words, short paragraphs, easy to read on a phone.
-- Open with who you are in one line: first name, the dealership, and the town it's in, exactly as given under Store location (e.g. "in Florence, Alabama"). Never call the store "local" or "nearby", and never guess where it is. Never pretend we've talked or met before.
-- Then one specific, honest reason you're writing to THEM, from their kind of work (crews and job sites, right-of-way and line work, grounds and facilities, farm, rental fleet): the dealership sells and services Polaris side-by-sides and ATVs (RANGER, GENERAL, Sportsman) and keeps them running with service and parts.
-- The only offer is a quote: put one together for whatever they need, one unit or several. Never offer to bring a unit out, a demo, a test drive or a ride. Never invent prices, promotions, fleet discounts or availability.
-- Close with the ask, easy to answer or forward: who handles their UTV or equipment purchases, or whether they're the right person. One question only.
+- Open with who you are in one line: first name, the dealership, and the town it's in, exactly as given under Store location (e.g. "in Tuscumbia, Alabama"). Never call the store "local" or "nearby", and never guess where it is. Never pretend we've talked or met before.
+- Then one specific, honest reason you're writing to THEM, from their kind of work (crews and job sites, service calls, deliveries, sales staff, farm, company fleet): the dealership sells new Toyotas and used vehicles of every make, and keeps them running with service and parts.
+- The only offer is a quote: put one together for whatever they need, one vehicle or several. Never offer to bring a vehicle out, a demo or a test drive. Never invent prices, promotions, fleet discounts or availability.
+- Close with the ask, easy to answer or forward: who handles their vehicle purchases, or whether they're the right person. One question only.
 - No "I hope this email finds you well", no "reaching out", no hype, no guessing facts about their company.
 - Subject: 3-6 plain words, specific to them (their company name works).`,
   },
@@ -92,13 +92,13 @@ export const LIST_TYPES: Record<ListType, { label: string; hint: string }> = {
     hint: `Follow-up email #2, a few days after our first email, which got no answer yet. Write it as a short reply on top of that first email.
 - Subject: "Re: " plus the subject of our last email exactly (see the history).
 - 2-3 short sentences, under 60 words. Assume they're busy, not uninterested. No guilt ("just following up", "did you see my email", "bumping this").
-- Restate the one ask in fresh words: who handles their UTV or equipment purchases, or whether it's them. One question only.
-- Don't repeat the first email's wording, introduction or reasons. Never offer a demo or to bring a unit out; a quote is the only offer.`,
+- Restate the one ask in fresh words: who handles their vehicle purchases, or whether it's them. One question only.
+- Don't repeat the first email's wording, introduction or reasons. Never offer a demo or to bring a vehicle out; a quote is the only offer.`,
   },
   new_angle: {
     label: 'Follow-up #3: new angle',
     hint: `Follow-up email #3, about two weeks after our first email; still no answer. Start fresh with a NEW angle (a new subject, not "Re:").
-- Pick one angle the earlier emails didn't use: keeping the machines they already run going (service and parts, any brand they'd ask about), getting set before their busy season (spring grounds work, storm season, hunting season), or how a crew side-by-side (RANGER Crew seats six) cuts trips. Only use what fits their kind of work.
+- Pick one angle the earlier emails didn't use: keeping the vehicles they already run on the road (service and parts), replacing the oldest or costliest one before their busy season, or what their current ones are worth on trade. Only use what fits their kind of work.
 - 3-4 short sentences, about 60-90 words. One easy question at the end (who handles purchases, or whether it's on their radar this year).
 - Never invent prices, promotions, availability or facts about them. A quote is the only offer; never a demo.`,
   },
@@ -106,7 +106,7 @@ export const LIST_TYPES: Record<ListType, { label: string; hint: string }> = {
     label: 'Follow-up #4: closing note',
     hint: `Follow-up email #4, the last one in this run (about a month after our first email); they never answered. Close the loop politely so the door stays open.
 - Subject: short and plain, e.g. "Closing the loop".
-- 2-3 short sentences: you won't keep filling their inbox; if UTVs or ATVs come up for their crews, you're glad to put a quote together; how to reach you is in the signature.
+- 2-3 short sentences: you won't keep filling their inbox; if they need a car, truck or van, you're glad to put a quote together; how to reach you is in the signature.
 - Warm, zero guilt, no "last chance", no "since I haven't heard back". You may end with no question at all, or one very easy one (e.g. whether there's someone else you should send this to).`,
   },
   first_contact: {
@@ -156,9 +156,9 @@ export const LIST_TYPES: Record<ListType, { label: string; hint: string }> = {
   kenect_checkin: {
     label: 'Kenect: past buyer check-in (text)',
     hint: `A past customer who bought from us (from Kenect). This is a light, friendly TEXT, not a sales pitch. Keep it simple.
-- The first text is a thank-you, in about this shape: "Hey [First name], this is Byron at Shoals Outdoor Sports. We just wanted to thank you so much for doing business with us in the past. Are you still enjoying the unit?" Close variations are fine; keep it that simple.
+- The first text is a thank-you, in about this shape: "Hey [First name], this is Byron at Singing River Toyota. We just wanted to thank you so much for doing business with us in the past. Are you still enjoying the vehicle?" Close variations are fine; keep it that simple.
 - Their first name in normal capitalization (Haley, never HALEY), even if the record has it in all caps. Never write any part of the text in all caps.
-- Don't name the unit, model or year they bought, even if it's in the record. "The unit" is enough.
+- Don't name the model or year they bought, even if it's in the record. "The vehicle" is enough.
 - No upgrade pitch, prices, payments, trade values, promotions, inventory or urgency. One easy question at most.
 - Later texts in this list are just as light: a friendly check-in, here if they ever need anything. Under about 35 words.
 - The email version (if asked for) follows the same tone and stays just as short.`,

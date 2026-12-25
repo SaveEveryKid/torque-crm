@@ -9,21 +9,16 @@
 /** Instagram's caption limit (characters). */
 export const CAPTION_MAX = 2200;
 
-/** The model tag, from the listing title (first match wins). */
-export const MODEL_TAGS: [RegExp, string][] = [
-  [/\brzr\b/i, '#polarisrzr'],
-  [/\branger\b/i, '#polarisranger'],
-  [/\bgeneral\b/i, '#polarisgeneral'],
-  [/\bsportsman\b/i, '#polarissportsman'],
-];
-/** When no model matches. As asked: #polaris (so the caption then has #polaris twice). */
-export const NO_MODEL_TAG = '#polaris';
+const TWO_WORD_MAKES = /^(land rover|alfa romeo|aston martin|mercedes benz)\b/i;
+const tag = (s: string) => `#${s.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
 
-/** The 5 hashtags for a listing: #polaris, the model, #sxs #florenceal #theshoals. */
+/** The 5 hashtags for a listing: its make, its make + model ("#toyota #toyotatacoma"), then the area. */
 export function hashtagsFor(title: string, description = ''): string[] {
-  const find = (text: string) => MODEL_TAGS.find(([re]) => re.test(text))?.[1];
-  const model = find(title) ?? (title.trim() ? undefined : find(description)) ?? NO_MODEL_TAG;
-  return ['#polaris', model, '#sxs', '#florenceal', '#theshoals'];
+  const words = (/\b(?:19|20)\d{2}\s+(.+)/.exec(title.trim() || description)?.[1] ?? '').split('\n')[0].replace(/[^\w\s-]/g, ' ').trim();
+  const make = TWO_WORD_MAKES.exec(words)?.[1] ?? words.split(/\s+/)[0] ?? '';
+  const model = words.slice(make.length).trim().split(/\s+/)[0] ?? '';
+  const own = /[a-z]/i.test(make) ? [tag(make), model ? tag(`${make}${model}`) : '#cars'] : ['#cars', '#trucks'];
+  return [...own, '#carsforsale', '#tuscumbiaal', '#theshoals'];
 }
 
 /** A hashtag as Instagram sees one: # then letters/numbers with at least one letter (#2026 isn't one). */

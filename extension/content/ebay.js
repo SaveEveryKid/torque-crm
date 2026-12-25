@@ -6,7 +6,7 @@
    * runs on ebay.com's selling pages and fills them as they come on screen:
    *  - the start page ("What are you selling?"): types the unit's title;
    *  - the listing form: title, VIN, year, make, model, mileage, price, ZIP,
-   *    description and your watermarked photos, and sets the format to
+   *    description and your photos, and sets the format to
    *    Classified ad (a local classified ad, as Byron lists on eBay).
    * eBay's category and condition choices are left to you (the panel says
    * which), and it never clicks List: you check it and list it yourself.
@@ -89,7 +89,6 @@
   async function photoFile(index) {
     var response = await send({ type: "GET_PHOTO", index: index });
     if (!response.ok) throw new Error(response.error || "Photo " + (index + 1) + " failed.");
-    if (response.photo.skipped) return null;
     var binary = atob(response.photo.base64);
     var bytes = new Uint8Array(binary.length);
     for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
@@ -185,10 +184,10 @@
     started = true;
 
     var unit = state.unit;
-    var description = unit.description || C.describe(unit.payment, unit.accessories);
+    var description = unit.description || C.DESCRIPTION;
     var title = String(unit.title || "").slice(0, C.EBAY.TITLE_MAX);
     var fields = [
-      { key: "photos", name: "Photos", value: unit.photos.length + " watermarked photos" },
+      { key: "photos", name: "Photos", value: unit.photos.length + " photos" },
       { key: "title", name: "Title", value: title, labels: ["Item title", "Title"] },
       { key: "vin", name: "VIN", value: unit.vin || "", labels: ["VIN", "Vehicle Identification Number", "Vehicle identification number (VIN)"] },
       { key: "year", name: "Year", value: unit.year || "", labels: ["Year"] },
@@ -199,7 +198,7 @@
       { key: "zip", name: "ZIP code", value: C.EBAY.ZIP, labels: ["ZIP code", "Zip code", "Postal code", "Item location"] },
       { key: "description", name: "Description", value: description, labels: ["Description", "Item description"] },
       { key: "format", name: "Format", value: "Classified ad", choice: true },
-      { key: "category", name: "Category", value: "eBay Motors › Powersports (UTVs / ATVs…)", manual: true },
+      { key: "category", name: "Category", value: "eBay Motors › Cars & Trucks", manual: true },
       { key: "condition", name: "Condition", value: unit.condition === "Used" ? "Used" : "New", manual: true }
     ].filter(function (f) { return f.value; });
     buildPanel(unit, fields);
@@ -218,22 +217,21 @@
             used.set(box, "start");
             form.typeText(box, title);
             startTyped = true;
-            status("Typed the title. Press Enter (or Get started), then pick the eBay Motors category that fits (Powersports → UTVs, ATVs…) and the condition. I'll fill the listing form when it opens.");
+            status("Typed the title. Press Enter (or Get started), then pick the eBay Motors category that fits (Cars & Trucks) and the condition. I'll fill the listing form when it opens.");
           } else if (!startTyped) {
             status("Log in to eBay if asked. I'll type the title on the “What are you selling?” page and fill the listing form when it opens.");
           }
         } else {
-          // Photos: made once (watermarks on), added as soon as eBay shows its photo picker.
+          // Photos: made once, added as soon as eBay shows its photo picker.
           var picker = form.findFileInput();
           if (photos.state === "idle" && picker) {
             photos.state = "working";
             var files = [];
             for (var i = 0; i < unit.photos.length; i += 1) {
-              status("Adding watermarks: photo " + (i + 1) + " of " + unit.photos.length + "…");
+              status("Adding photo " + (i + 1) + " of " + unit.photos.length + "…");
               var f = await photoFile(i);
               if (f) files.push(f);
             }
-            if (!files.length) throw new Error("Every photo has the store's branded frame, so none were used. Add photos by hand.");
             await form.uploadFiles(files);
             photos.state = "done";
             mark("photos", files.length + " added", true);

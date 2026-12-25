@@ -6,7 +6,7 @@ import { useStoredKey } from './store';
  * CUSTOM UNITS: a unit that isn't on the website yet (on order, coming in),
  * typed in by you so it can be listed on Facebook, OfferUp and eBay like any
  * other. Only the details are saved here; the photos are added in the List
- * window (Add your own photos), where the store logo goes on them.
+ * window (Add your own photos).
  */
 export interface CustomUnit {
   id: string;

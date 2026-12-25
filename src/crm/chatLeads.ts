@@ -201,8 +201,7 @@ export function listingLine(lead: ChatLead, unit: Unit | null, payment: number |
 async function findUnit(title: string): Promise<Unit | null> {
   if (!title.trim()) return null;
   try {
-    const s = await getSettings();
-    const units = await Promise.race([allUnits(s.inventoryPage), new Promise<Unit[]>((_, no) => setTimeout(() => no(new Error('slow')), 12000))]);
+    const units = await Promise.race([allUnits(), new Promise<Unit[]>((_, no) => setTimeout(() => no(new Error('slow')), 12000))]);
     return matchUnit(title, units);
   } catch {
     return null;
