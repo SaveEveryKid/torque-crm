@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { money, type Unit } from '../crm/inventory';
 import { listingText, listOnEbay, listOnMarketplace, listOnOfferUp, MIN_EXTENSION, MIN_EXTENSION_EBAY, MIN_EXTENSION_OFFERUP, olderThan, toListing, useLister, useListed } from '../crm/lister';
+import { readyPhotos, type ReadyPhoto } from '../crm/cleanPhotos';
 import { prepareOwnPhoto } from '../crm/ownPhotos';
 import { saveSettings, useSettings } from '../crm/store';
 import { Icon, Modal, when } from './kit';
@@ -23,7 +24,20 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const settings = useSettings();
-  const dealerPhotos = u.photos;
+  // The website's photos with the store's logo cropped off (null while that's being done).
+  const [ready, setReady] = useState<{ photos: ReadyPhoto[]; failed: number } | null>(null);
+  useEffect(() => {
+    let live = true;
+    setReady(null);
+    void readyPhotos(u.photos).then((x) => {
+      if (!live) return;
+      setReady(x);
+      setOff((o) => new Set([...o, ...x.photos.filter((p) => p.skip).map((p) => p.src)]));
+    });
+    return () => void (live = false);
+  }, [u]);
+  const dealerPhotos = (ready?.photos ?? []).map((p) => p.src);
+  const cropped = (ready?.photos ?? []).filter((p) => p.cropped).length;
   // Your own photos (resized for Facebook), after the dealer's. They always
   // make the cut: when there are more than Facebook takes, dealer photos give way.
   const [own, setOwn] = useState<string[]>([]);
@@ -80,7 +94,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
             {sent ? 'Close' : 'Cancel'}
           </button>
           {lister && !sent && (
-            <button className="btn primary" disabled={busy || !chosen.length || !description.trim() || outdated} onClick={() => void go()}>
+            <button className="btn primary" disabled={busy || !ready || !chosen.length || !description.trim() || outdated} onClick={() => void go()}>
               <Icon name="external" size={16} /> {busy ? `Opening ${where}…` : `List on ${where} (${chosen.length} photo${chosen.length === 1 ? '' : 's'})`}
             </button>
           )}
@@ -129,17 +143,21 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
               </button>
             )}
             {off.size > 0 && (
-              <button className="link small" onClick={() => setOff(new Set())}>
+              <button className="link small" onClick={() => setOff(new Set((ready?.photos ?? []).filter((p) => p.skip).map((p) => p.src)))}>
                 Use all
               </button>
             )}
             <label className="btn sm">
               <Icon name="upload" size={14} /> {adding ? `Adding ${adding}…` : 'Add your own photos'}
-              <input type="file" accept="image/*" multiple hidden onChange={(e) => (void addOwn(e.target.files), (e.target.value = ''))} />
+              <input type="file" accept="image/*" multiple hidden disabled={!ready} onChange={(e) => (void addOwn(e.target.files), (e.target.value = ''))} />
             </label>
           </span>
         </div>
-        {!dealerPhotos.length && !own.length && (
+        {!ready && <p className="muted small">Taking the store’s logo off the photos…</p>}
+        {!!ready?.failed && <p className="notice small">{ready.failed} photo{ready.failed === 1 ? '' : 's'} couldn’t be checked for the logo, so {ready.failed === 1 ? 'it was' : 'they were'} left out. Close this and open it again to retry.</p>}
+        {ready && ready.photos.some((p) => p.skip) && <p className="notice small">The website’s “New Arrival” or store ad picture is left out: it’s mostly logo. Add your own photos for this one.</p>}
+        {ready && !cropped && u.condition !== 'New' && ready.photos.some((p) => !p.skip) && <p className="notice small">These weren’t taken in front of the usual backdrop. Look them over for a dealership sign.</p>}
+        {ready && !dealerPhotos.length && !own.length && (
           <p className="notice small">No photos on the website yet. Click Add your own photos above.</p>
         )}
         <div className="mp-photos">
@@ -165,8 +183,8 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
           })}
         </div>
         <p className="muted small">
-          Nothing is added to the photos: no logo, no badge, no payment. The website’s own photos may already have the store’s logo in the picture; add your own photos and the
-          website’s are left out. Click a photo to leave it out or put it back.
+          Nothing is added to the photos{cropped ? `, and the store’s logo is cropped off ${cropped} of them` : ''}. What you see is what gets listed. Add your own photos and the website’s are left out. Click a photo
+          to leave it out or put it back.
         </p>
 
         <h3>Description</h3>
