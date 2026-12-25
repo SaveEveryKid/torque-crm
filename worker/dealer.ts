@@ -7,6 +7,7 @@ import { json } from './env';
  * vehicles through:
  *
  *   GET /dealer/vehicles?page=1   up to 250 vehicles (new and used), photos and prices included
+ *   GET /dealer/photo?url=…       one of their photos (so Torque can crop the store's logo off it)
  */
 export const DEALER = 'https://www.singingrivertoyota.com';
 /** The most the service gives at once. */
@@ -57,7 +58,27 @@ const ask = (s: SiteSearch, page: number) =>
     body: JSON.stringify({ page, perPage: PER_PAGE, sort: [{ field: 'low_price', order: 'asc' }], filters: { status: ['publish', 'modified', 'pend-sale'] }, requestedFields: FIELDS }),
   });
 
+/** Where the site keeps vehicle photos (the only addresses /dealer/photo will read). */
+export function isDealerPhoto(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && !u.port && !u.username && /(^|\.)(vehicle-images\.carscommerce\.inc|portphotos\.setoyota\.com|assetscs\.toyota\.com)$/.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+async function photo(raw: string): Promise<Response> {
+  if (!isDealerPhoto(raw)) return json(400, { error: 'Only the dealer’s photos.' });
+  const res = await fetch(raw, { redirect: 'manual', cf: { cacheTtl: 86400, cacheEverything: true } });
+  const type = res.headers.get('Content-Type') ?? '';
+  if (!res.ok || !/^image\/(jpeg|png|webp|avif|gif)\b/.test(type)) return json(502, { error: `The photo didn't load (${res.status}).` });
+  return new Response(res.body, { status: 200, headers: { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' } });
+}
+
 export async function dealer(request: Request, url: URL): Promise<Response> {
+  if (url.pathname === '/dealer/photo' && request.method === 'GET')
+    return photo(url.searchParams.get('url') ?? '').catch((e: Error) => json(502, { error: e.message }));
   if (url.pathname !== '/dealer/vehicles' || request.method !== 'GET') return json(404, { error: 'Not found.' });
   const page = Number(url.searchParams.get('page') ?? 1);
   if (!Number.isInteger(page) || page < 1 || page > 20) return json(400, { error: 'Bad page.' });
