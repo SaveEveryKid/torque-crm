@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { kv } from '../core/storage/kv';
 import type { Unit } from './inventory';
 import { odometer } from './listingText';
-import { NO_TERMS, type Terms } from './payment';
 import { useStoredKey } from './store';
 
 /**
@@ -10,7 +9,7 @@ import { useStoredKey } from './store';
  * extension (a website isn't allowed to fill in facebook.com, an extension
  * is). The CRM page and the extension talk with window messages; the
  * extension opens Facebook's vehicle form, fills it, and uploads the photos
- * exactly as Torque shows them. It never publishes: you review and click Publish.
+ * with nothing drawn on them. It never publishes: you review and click Publish.
  */
 export interface ListerInfo {
   version: string;
@@ -95,14 +94,6 @@ export function useLister(): ListerInfo | false | null {
 /** The payment you last typed for each unit (so listing again starts with it). */
 export type Payments = Record<string, number>;
 export const usePayments = () => useStoredKey<Payments>('marketplacePayments', {});
-export async function savePayment(id: string, payment: number | null): Promise<void> {
-  const { [id]: _old, ...rest } = ((await kv.get('marketplacePayments')).marketplacePayments as Payments | undefined) ?? {};
-  await kv.set({ marketplacePayments: payment ? { ...rest, [id]: payment } : rest });
-}
-
-/** The down payment, rate and months you last used, for the next listing. */
-export const useTerms = () => useStoredKey<Terms>('marketplaceTerms', NO_TERMS);
-export const saveTerms = (t: Terms) => kv.set({ marketplaceTerms: t });
 
 /** The oldest Torque Marketplace Lister allowed: 0.18.0 is the first that puts nothing on the photos and fills Facebook's Car/Truck form; 0.18.3 adds the miles, clean title and condition. */
 export const MIN_EXTENSION = '0.18.3';
