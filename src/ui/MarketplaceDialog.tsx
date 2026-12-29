@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { money, type Unit } from '../crm/inventory';
 import { closingText, listingDescription, odometer, vehiclePart } from '../crm/listingText';
-import { listOnEbay, listOnMarketplace, listOnOfferUp, MIN_EXTENSION, MIN_EXTENSION_EBAY, MIN_EXTENSION_OFFERUP, olderThan, toListing, useLister, useListed } from '../crm/lister';
+import { listOnEbay, listOnMarketplace, listOnOfferUp, MIN_EXTENSION, MIN_EXTENSION_EBAY, MIN_EXTENSION_OFFERUP, olderThan, toListing, savePayment, saveTerms, useLister, useListed, usePayments, useTerms } from '../crm/lister';
+import { coverText, hasTerms, monthlyPayment, paymentCover, paymentLine, readNumber, type Terms } from '../crm/payment';
 import { readyPhotos, type ReadyPhoto } from '../crm/cleanPhotos';
 import { prepareOwnPhoto } from '../crm/ownPhotos';
 import { saveSettings, useSettings } from '../crm/store';
 import { Icon, Modal, when } from './kit';
 
 /**
- * LIST ON MARKETPLACE: check the vehicle, its photos (nothing is ever added
- * to them) and the description, then List on Facebook. The extension opens
+ * LIST ON MARKETPLACE: check the vehicle, the payment (it goes on the cover
+ * photo; nothing is added to the others), the photos and the description, then List on Facebook. The extension opens
  * Facebook's vehicle form and fills it; you click Publish there yourself.
  */
 export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; onClose: () => void; site?: 'facebook' | 'offerup' | 'ebay' }) {
@@ -64,13 +65,51 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
     }
   };
   const removeOwn = (p: string) => setOwn((o) => o.filter((x) => x !== p));
+  // THE PAYMENT, on the cover photo and in the description. eBay doesn't allow words on photos, so not there.
+  const payments = usePayments();
+  const savedTerms = useTerms();
+  const [typed, setTyped] = useState<string | null>(null);
+  const [termsTyped, setTermsTyped] = useState<Partial<Record<keyof Terms, string>>>({});
+  const [noPayment, setNoPayment] = useState(false);
+  const term = (k: keyof Terms) => termsTyped[k] ?? (savedTerms[k] === null ? '' : String(savedTerms[k]));
+  const terms: Terms = { down: readNumber(term('down')), apr: readNumber(term('apr')), months: readNumber(term('months')) };
+  const worked = monthlyPayment(u.price, terms);
+  // What you type wins; then the payment worked out from the terms; then the one from last time.
+  const paymentText = typed ?? String(worked ?? payments[u.id] ?? '');
+  const wantsPayment = !ebay && !noPayment;
+  const payment = wantsPayment ? Math.ceil(readNumber(paymentText) ?? 0) || null : null;
+  const tooLow = !!payment && !!worked && payment < worked;
+  const cover = chosen[0] ?? null;
+  const [stamped, setStamped] = useState<{ src: string; payment: number; url: string } | null>(null);
+  const [coverError, setCoverError] = useState<string | null>(null);
+  useEffect(() => {
+    setCoverError(null);
+    if (!cover || !payment) return;
+    let live = true;
+    const t = setTimeout(() => {
+      paymentCover(cover, payment).then(
+        (url) => live && setStamped({ src: cover, payment, url }),
+        (e: Error) => live && setCoverError(e.message),
+      );
+    }, 250);
+    return () => ((live = false), clearTimeout(t));
+  }, [cover, payment]);
+  const coverReady = stamped && stamped.src === cover && stamped.payment === payment ? stamped.url : null;
   // The description, exactly as the extension types it.
   const closing = closingText(settings.listingText, settings.name);
-  const standard = listingDescription(u, closing);
+  const payLine = paymentLine(payment, terms);
+  const standard = listingDescription(u, closing, payLine);
   const [edited, setEdited] = useState<string | null>(null);
   const description = edited ?? standard;
+  // Changing the payment after editing the description changes it there too.
+  const lastLine = useRef(payLine);
+  useEffect(() => {
+    const old = lastLine.current;
+    lastLine.current = payLine;
+    if (old !== payLine) setEdited((e) => (e === null ? e : old && e.includes(old) ? e.replace(old, () => payLine) : payLine ? `${e.trimEnd()}\n\n${payLine}` : e));
+  }, [payLine]);
   // Changed closing lines can be kept for every listing (the vehicle's own part never is).
-  const top = vehiclePart(u);
+  const top = [vehiclePart(u), payLine].filter(Boolean).join('\n\n');
   const newClosing = edited?.startsWith(top) ? edited.slice(top.length).trim() : '';
   const outdated = !!lister && olderThan(lister.version, needs);
   const toggle = (p: string) => setOff((s) => (s.has(p) ? new Set([...s].filter((x) => x !== p)) : new Set([...s, p])));
@@ -79,7 +118,12 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
     setBusy(true);
     setError(null);
     try {
-      await (offerup ? listOnOfferUp : ebay ? listOnEbay : listOnMarketplace)(toListing(u, chosen, description.trim()));
+      if (wantsPayment) {
+        await savePayment(u.id, payment);
+        await saveTerms(terms);
+      }
+      const photosToSend = coverReady ? [coverReady, ...chosen.slice(1)] : chosen;
+      await (offerup ? listOnOfferUp : ebay ? listOnEbay : listOnMarketplace)(toListing(u, photosToSend, description.trim()));
       setSent(true);
     } catch (e) {
       setError((e as Error).message);
@@ -99,7 +143,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
             {sent ? 'Close' : 'Cancel'}
           </button>
           {lister && !sent && (
-            <button className="btn primary" disabled={busy || !ready || !chosen.length || !description.trim() || outdated} onClick={() => void go()}>
+            <button className="btn primary" disabled={busy || !ready || !chosen.length || !description.trim() || outdated || (wantsPayment && (!payment || !coverReady || tooLow))} onClick={() => void go()}>
               <Icon name="external" size={16} /> {busy ? `Opening ${where}…` : `List on ${where} (${chosen.length} photo${chosen.length === 1 ? '' : 's'})`}
             </button>
           )}
@@ -136,6 +180,48 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
             </>
           )}
         </dl>
+
+        {!ebay && (
+          <div className="stack tight mp-pay">
+            <div className="row between">
+              <h3>Payment on the cover photo</h3>
+              <button className="link small" onClick={() => setNoPayment((n) => !n)}>
+                {noPayment ? 'Put a payment on this one' : 'No payment on this one'}
+              </button>
+            </div>
+            {!noPayment && (
+              <>
+                <div className="mp-pay-row">
+                  <label>
+                    Down payment $
+                    <input inputMode="decimal" value={term('down')} onChange={(e) => (setTermsTyped((t) => ({ ...t, down: e.target.value })), setTyped(null))} placeholder="0 if none" />
+                  </label>
+                  <label>
+                    APR %
+                    <input inputMode="decimal" value={term('apr')} onChange={(e) => (setTermsTyped((t) => ({ ...t, apr: e.target.value })), setTyped(null))} placeholder="rate" />
+                  </label>
+                  <label>
+                    Months
+                    <input inputMode="numeric" value={term('months')} onChange={(e) => (setTermsTyped((t) => ({ ...t, months: e.target.value })), setTyped(null))} placeholder="72" />
+                  </label>
+                  <label>
+                    As low as $ / month
+                    <input inputMode="numeric" value={paymentText} onChange={(e) => setTyped(e.target.value)} placeholder="payment" aria-label="Payment per month" />
+                  </label>
+                </div>
+                {!payment && <p className="notice small">Fill in the down payment, APR and months and the payment is worked out from the price, or just type the payment. Your terms are remembered for the next one.</p>}
+                {payment && !hasTerms(terms) && <p className="notice small">Add the down payment, APR and months too. An ad that shows a payment is supposed to say what it’s based on; Torque puts them in the description.</p>}
+                {tooLow && <p className="notice small">That’s lower than these terms come to (${worked?.toLocaleString('en-US')}). Raise the payment or change the terms so they match.</p>}
+                {coverError && <p className="error">{coverError}</p>}
+                {coverReady && (
+                  <div className="mp-preview">
+                    <img src={coverReady} alt={`Cover photo: ${coverText(payment!)}`} />
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
 
         <div className="row between">
           <h3>
@@ -188,7 +274,7 @@ export function MarketplaceDialog({ u, onClose, site = 'facebook' }: { u: Unit; 
           })}
         </div>
         <p className="muted small">
-          Nothing is added to the photos{cropped ? `, and the store’s logo is cropped off ${cropped} of them` : ''}. What you see is what gets listed. Add your own photos and the website’s are left out. Click a photo
+          {payment ? 'The first chosen photo is the cover and gets the payment (shown above). Nothing is added to the others' : 'Nothing is added to the photos'}{cropped ? `, and the store’s logo is cropped off ${cropped} of them` : ''}. Add your own photos and the website’s are left out. Click a photo
           to leave it out or put it back.
         </p>
 

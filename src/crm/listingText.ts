@@ -88,4 +88,4 @@ export const vehiclePart = (u: Unit): string => [u.title, shortSpecs(u).map((s) 
 /** The closing lines: yours if you saved some, else the standard ones with your first name. */
 export const closingText = (saved: string | undefined, name: string): string => saved?.trim() || `${DEFAULT_CLOSING}\n\n– ${name.trim().split(/\s+/)[0] || 'Byron'}`;
 
-export const listingDescription = (u: Unit, closing: string): string => `${vehiclePart(u)}\n\n${closing}`;
+export const listingDescription = (u: Unit, closing: string, payment = ''): string => [vehiclePart(u), payment, closing].filter(Boolean).join('\n\n');
